@@ -59,6 +59,7 @@ const _words = <String, _Word>{
 const _misheard = <String, _Word>{
   'nguoi': _Word(_Kind.ten),
   'moi': _Word(_Kind.unit, 1),
+  'bai': _Word(_Kind.unit, 7),
 };
 
 final _byKey = {for (final e in _words.entries) toneKey(e.key): e.value};

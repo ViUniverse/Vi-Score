@@ -2,16 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../domain/models.dart';
 import '../game_controller.dart';
+import '../speech/voice_controller.dart';
 import 'players_sheet.dart';
 
 class ScoreboardScreen extends StatelessWidget {
-  const ScoreboardScreen({super.key, required this.controller});
+  const ScoreboardScreen({
+    super.key,
+    required this.controller,
+    required this.voice,
+  });
 
   final GameController controller;
+  final VoiceController voice;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
+    listenable: Listenable.merge([controller, voice]),
     builder: (context, _) {
       final state = controller.state;
       return Scaffold(
@@ -41,7 +47,7 @@ class ScoreboardScreen extends StatelessWidget {
               : Column(
                   children: [
                     Expanded(child: _ScoreList(controller: controller)),
-                    _CommandBar(controller: controller),
+                    _CommandBar(controller: controller, voice: voice),
                   ],
                 ),
         ),
@@ -170,11 +176,12 @@ class _ScoreCard extends StatelessWidget {
   }
 }
 
-/// Phản hồi của lệnh gần nhất và ô gõ lệnh, dùng khi chưa nói được.
+/// Phản hồi của lệnh gần nhất, nút nói và ô gõ lệnh.
 class _CommandBar extends StatefulWidget {
-  const _CommandBar({required this.controller});
+  const _CommandBar({required this.controller, required this.voice});
 
   final GameController controller;
+  final VoiceController voice;
 
   @override
   State<_CommandBar> createState() => _CommandBarState();
@@ -183,9 +190,17 @@ class _CommandBar extends StatefulWidget {
 class _CommandBarState extends State<_CommandBar> {
   final _input = TextEditingController();
   final _focus = FocusNode();
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onHide: widget.voice.cancel);
+  }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _input.dispose();
     _focus.dispose();
     super.dispose();
@@ -202,7 +217,13 @@ class _CommandBarState extends State<_CommandBar> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final message = controller.message;
+    final voice = widget.voice;
+    // Khi đang nghe chỉ giữ lại câu hỏi đang chờ trả lời.
+    final message =
+        voice.status == VoiceStatus.idle || controller.pending != null
+        ? controller.message
+        : null;
+    final note = voice.note;
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
       child: Padding(
@@ -212,6 +233,13 @@ class _CommandBarState extends State<_CommandBar> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
+            if (note != null)
+              Text(
+                note,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
             if (message != null)
               Semantics(
                 liveRegion: true,
@@ -236,6 +264,7 @@ class _CommandBarState extends State<_CommandBar> {
                   ),
                 ],
               ),
+            _MicButton(voice: voice),
             TextField(
               controller: _input,
               focusNode: _focus,
@@ -255,6 +284,36 @@ class _CommandBarState extends State<_CommandBar> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _MicButton extends StatelessWidget {
+  const _MicButton({required this.voice});
+
+  final VoiceController voice;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, label) = switch (voice.status) {
+      VoiceStatus.idle => (Icons.mic, 'Bấm để nói'),
+      VoiceStatus.listening => (Icons.stop, 'Đang nghe, bấm khi nói xong'),
+      VoiceStatus.recognizing => (Icons.hourglass_empty, 'Đang hiểu lệnh'),
+    };
+    final colors = Theme.of(context).colorScheme;
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(64),
+        backgroundColor: voice.status == VoiceStatus.listening
+            ? colors.error
+            : null,
+        foregroundColor: voice.status == VoiceStatus.listening
+            ? colors.onError
+            : null,
+      ),
+      onPressed: voice.status == VoiceStatus.recognizing ? null : voice.toggle,
+      icon: Icon(icon),
+      label: Text(label),
     );
   }
 }

@@ -78,13 +78,14 @@ void main() {
     await game.runCommand('Lin cộng năm');
     expect(game.pending, isNotNull);
     expect(scores()['Linh'], 0);
-    await game.confirmPending();
+    await game.runCommand('đúng');
     expect(scores()['Linh'], 5);
     expect(game.pending, isNull);
 
     await game.runCommand('Lin cộng năm');
-    game.rejectPending();
-    await game.confirmPending();
+    await game.runCommand('không phải');
+    await game.runCommand('đúng');
+    expect(game.message, 'Không có gì đang chờ xác nhận.');
     expect(scores()['Linh'], 5);
   });
 

@@ -27,6 +27,13 @@ class NewGameCommand extends Command {
   const NewGameCommand();
 }
 
+/// Trả lời câu app vừa hỏi lại.
+class AnswerCommand extends Command {
+  const AnswerCommand({required this.accept});
+
+  final bool accept;
+}
+
 /// Không hiểu chắc chắn. Không được ghi gì, kể cả phần nghe rõ trong câu,
 /// để người chơi nói lại cả câu mà không bị ghi hai lần.
 class UnclearCommand extends Command {
@@ -44,13 +51,24 @@ const _fixedCommands = <String, Command>{
   'van moi': NewGameCommand(),
   'choi van moi': NewGameCommand(),
   'bat dau van moi': NewGameCommand(),
+  'dung': AnswerCommand(accept: true),
+  'dung roi': AnswerCommand(accept: true),
+  'dung vay': AnswerCommand(accept: true),
+  'sai': AnswerCommand(accept: false),
+  'sai roi': AnswerCommand(accept: false),
+  'khong': AnswerCommand(accept: false),
+  'khong phai': AnswerCommand(accept: false),
 };
 
 Set<String> _keys(String words) => words.split(' ').map(toneKey).toSet();
 
 // Chỉ những từ này được bỏ qua. Từ lạ khác làm cả câu không hợp lệ, vì nó có
 // thể là một phần của tên hoặc số.
-final _beforeName = _keys('ừ à ờ ê này thì là và rồi còn cho anh chị em bạn');
+final _beforeName = _keys(
+  // Model hay tự thêm "việt" vào trước tên Nam.
+  'ừ à ờ ê này thì là và rồi còn cho anh chị em bạn việt',
+);
+final _hesitations = _keys('ừ à ờ ừm');
 final _beforeOperator = _keys('được bị thì là');
 final _beforeNumber = _keys('thêm');
 final _afterNumber = _keys('điểm nhé nha nhá đi ạ nữa rồi thôi');
@@ -70,11 +88,18 @@ const _maxAlternatives = 6;
 /// tên Nam ở lệnh kế tiếp.
 Command parseCommand(String text, List<Player> players) {
   final tokens = tokenize(text);
-  if (tokens.isEmpty) return const UnclearCommand('Chưa nghe thấy gì.');
+  // Đoạn im lặng thường bị model chép thành "ừ".
+  if (tokens.every((t) => _hesitations.contains(t.key))) {
+    return const UnclearCommand('Chưa nghe thấy gì.');
+  }
   if (tokens.length > _maxTokens) {
     return const UnclearCommand('Câu dài quá, nói từng lệnh ngắn nhé.');
   }
 
+  // Bỏ dấu thì "đừng" trùng với "đúng" nhưng nghĩa ngược lại.
+  if (tokens.first.key == toneKey('đừng')) {
+    return const AnswerCommand(accept: false);
+  }
   final fixed = _fixedCommands[tokens.map((t) => t.stripped).join(' ')];
   if (fixed != null) return fixed;
 
@@ -201,10 +226,12 @@ class _ScoreParser {
   Iterable<int> _skip(int start, Set<String> fillers) sync* {
     yield start;
     for (var i = start; i < tokens.length; i++) {
-      if (!fillers.contains(tokens[i].key)) return;
+      if (!fillers.contains(tokens[i].key) || _isName(tokens[i])) return;
       yield i + 1;
     }
   }
+
+  bool _isName(Token token) => names.any((n) => n.key == token.key);
 
   bool _crossesBreak(int start, int end) =>
       tokens.sublist(start + 1, end).any((t) => t.afterBreak);
@@ -261,10 +288,7 @@ class _ScoreParser {
       end++
     ) {
       if (_crossesBreak(start, end)) return;
-      final number = parseNumber(
-        tokens.sublist(start, end),
-        isName: (token) => names.any((n) => n.key == token.key),
-      );
+      final number = parseNumber(tokens.sublist(start, end), isName: _isName);
       if (number != null) yield (end, number);
     }
   }

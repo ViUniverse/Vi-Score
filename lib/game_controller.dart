@@ -4,8 +4,8 @@ import 'command/command_parser.dart';
 import 'data/score_store.dart';
 import 'domain/models.dart';
 
-/// Nối câu lệnh, kho lưu và màn hình. Phần giọng nói sau này chỉ cần đưa câu
-/// nghe được vào [runCommand] và đọc [message] lên.
+/// Nối câu lệnh, kho lưu và màn hình. Lệnh gõ và lệnh nói đều đi qua
+/// [runCommand]; kết quả nằm trong [message].
 class GameController extends ChangeNotifier {
   GameController(this._store);
 
@@ -40,6 +40,14 @@ class GameController extends ChangeNotifier {
         await startNewGame();
       case ReadTotalsCommand():
         _show(_totals(_state.players));
+      case AnswerCommand(:final accept):
+        if (_pending == null) {
+          _show('Không có gì đang chờ xác nhận.');
+        } else if (accept) {
+          await confirmPending();
+        } else {
+          rejectPending();
+        }
       case UnclearCommand(:final message):
         _show(message);
     }

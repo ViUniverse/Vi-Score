@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Model giọng nói, tải bằng tool/fetch_speech_model.sh
+/assets/speech/*.onnx

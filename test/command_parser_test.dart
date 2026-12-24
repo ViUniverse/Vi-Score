@@ -15,6 +15,7 @@ String run(String text, [List<String> names = _default]) {
     UndoCommand() => 'undo',
     ReadTotalsCommand() => 'totals',
     NewGameCommand() => 'new',
+    AnswerCommand(:final accept) => accept ? 'yes' : 'no',
     UnclearCommand(:final message) => 'unclear: $message',
   };
 }
@@ -80,6 +81,7 @@ void main() {
       'ê mày đánh lá đó làm gì vậy trời':
           'unclear: Chưa hiểu "ê mày đánh lá đó làm gì vậy trời".',
       '': 'unclear: Chưa nghe thấy gì.',
+      'ừ': 'unclear: Chưa nghe thấy gì.',
     });
     for (final text in [
       'Linh cộng năm trừ hai',
@@ -108,6 +110,12 @@ void main() {
       'ừ Linh được cộng thêm năm điểm nhé': 'Linh +5',
       'Linh +5, Nam -2': 'Linh +5, Nam -2',
       'Linh cộng 1.000': 'Linh +1000',
+      'việt nam cộng một': 'Nam +1',
+      'linh trừ bài': 'Linh -7?',
+      'hồng cộng mười': 'Hùng +10?',
+      'Đúng rồi': 'yes',
+      'đừng': 'no',
+      'không phải': 'no',
     });
   });
 
@@ -138,6 +146,9 @@ void main() {
       },
       ['Lan Anh', 'Tuấn Anh'],
     );
+    test('không bỏ qua tên của người chơi khác', () {
+      expect(run('Việt Nam cộng một', ['Việt', 'Nam']), startsWith('unclear'));
+    });
     check({'Lan cộng năm': 'Lam +5?'}, ['Lam', 'Hùng']);
   });
 

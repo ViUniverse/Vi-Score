@@ -6,6 +6,8 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vi-Score dùng micro để nghe lệnh ghi điểm. Âm thanh được xử lý ngay trên máy.</string>
 	<key>CFBundleDisplayName</key>
 	<string>Vi-Score</string>
 	<key>CFBundleExecutable</key>
