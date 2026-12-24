@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,12 +7,31 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vi_score/data/score_store.dart';
 import 'package:vi_score/game_controller.dart';
 import 'package:vi_score/speech/device_audio.dart';
+import 'package:vi_score/speech/owner_voice.dart';
+import 'package:vi_score/speech/speech_recognizer.dart';
 import 'package:vi_score/speech/voice_controller.dart';
 import 'package:vi_score/speech/voice_ports.dart';
+import 'package:vi_score/speech/wake_phrase.dart';
+
+// Âm thanh giả: mẫu đầu là số thứ tự câu trong [_said], mẫu thứ hai là người
+// nói (1 là chủ, 2 là người khác), rồi đủ mẫu để dài hơn một giây.
+final _said = <String>[];
+
+Uint8List _utterance(String text, {bool owner = true}) {
+  _said.add(text);
+  final pcm = Int16List(speechSampleRate * 3 ~/ 2)
+    ..[0] = _said.length - 1
+    ..[1] = owner ? 1 : 2;
+  return pcm.buffer.asUint8List();
+}
+
+int _pcm(double sample) => (sample * 32768).round();
 
 class _FakeMicrophone implements Microphone {
   bool allowed = true;
   bool recording = false;
+  Uint8List? next;
+  late StreamController<Uint8List> audio;
 
   @override
   Future<bool> requestPermission() async => allowed;
@@ -20,9 +40,9 @@ class _FakeMicrophone implements Microphone {
   Future<Stream<Uint8List>> start() async {
     recording = true;
     // Micro thật không tự đóng stream.
-    final controller = StreamController<Uint8List>()
-      ..add(Uint8List.fromList([0, 64, 0, 192]));
-    return controller.stream;
+    audio = StreamController<Uint8List>();
+    if (next case final bytes?) audio.add(bytes);
+    return audio.stream;
   }
 
   @override
@@ -33,32 +53,84 @@ class _FakeMicrophone implements Microphone {
 }
 
 class _FakeTranscriber implements Transcriber {
-  _FakeTranscriber(this.names, this.text);
+  _FakeTranscriber(this.names);
 
   final List<String> names;
-  final String Function() text;
   bool disposed = false;
-  Float32List? heard;
 
   @override
-  Future<String> transcribe(Float32List samples) async {
+  Future<Transcript> transcribe(Float32List samples) async {
     expect(disposed, isFalse);
-    heard = samples;
-    return text();
+    final text = _said[_pcm(samples[0])];
+    return Transcript([
+      for (final word in text.split(' '))
+        if (word.isNotEmpty) SpokenWord(word, 0),
+    ]);
   }
 
   @override
   void dispose() => disposed = true;
 }
 
-class _FakeSpeaker implements Speaker {
-  final spoken = <String>[];
+class _FakeSplitter implements SpeechSplitter {
+  @override
+  List<Float32List> add(Float32List samples) => [samples];
+  @override
+  List<Float32List> flush() => [];
+  @override
+  void reset() {}
+  @override
+  void dispose() {}
+}
+
+class _FakeTools implements VoiceTools {
+  @override
+  Future<Float32List> embed(Float32List speech) async =>
+      Float32List.fromList(_pcm(speech[1]) == 1 ? [1, 0] : [0, 1]);
 
   @override
-  Future<void> speak(String text) async => spoken.add(text);
+  SpeechSplitter createSplitter() => _FakeSplitter();
+}
+
+class _FakeSpeaker implements Speaker {
+  final spoken = <String>[];
+  Completer<void>? hold;
+
+  @override
+  Future<void> speak(String text) async {
+    spoken.add(text);
+    await hold?.future;
+  }
 
   @override
   Future<void> stop() async {}
+}
+
+class _FakeBackground implements BackgroundListening {
+  bool running = false;
+  bool fails = false;
+
+  @override
+  bool isSupported = true;
+
+  @override
+  Future<void> start() async {
+    if (fails) throw Exception('không cho chạy nền');
+    running = true;
+  }
+
+  @override
+  Future<void> stop() async => running = false;
+}
+
+class _MemorySettings implements VoiceSettingsStore {
+  VoiceSettings value = const VoiceSettings();
+
+  @override
+  Future<VoiceSettings> load() async => value;
+
+  @override
+  Future<void> save(VoiceSettings settings) async => value = settings;
 }
 
 void main() {
@@ -67,12 +139,15 @@ void main() {
   late GameController game;
   late _FakeMicrophone microphone;
   late _FakeSpeaker speaker;
+  late _FakeBackground background;
+  late _MemorySettings settings;
   late VoiceController voice;
   late List<_FakeTranscriber> loaded;
-  var said = '';
+  late int called;
   Object? loadError;
 
   setUp(() async {
+    _said.clear();
     store = await ScoreStore.open(
       factory: databaseFactoryFfiNoIsolate,
       path: inMemoryDatabasePath,
@@ -81,16 +156,24 @@ void main() {
     await game.addPlayer('Linh');
     microphone = _FakeMicrophone();
     speaker = _FakeSpeaker();
+    background = _FakeBackground();
+    settings = _MemorySettings();
     loaded = [];
+    called = 0;
     loadError = null;
     voice = VoiceController(
       game: game,
       microphone: microphone,
       speaker: speaker,
-      window: const Duration(milliseconds: 30),
+      background: background,
+      settingsStore: settings,
+      onCalled: () => called++,
+      window: const Duration(milliseconds: 80),
+      echoTail: Duration.zero,
+      loadTools: () async => _FakeTools(),
       loadTranscriber: (names) async {
         if (loadError case final error?) throw error;
-        loaded.add(_FakeTranscriber(names, () => said));
+        loaded.add(_FakeTranscriber(names));
         return loaded.last;
       },
     );
@@ -99,67 +182,266 @@ void main() {
   tearDown(() => store.close());
 
   int score() => game.state.scoreOf(game.state.players.first);
+  Future<void> settle() =>
+      Future<void>.delayed(const Duration(milliseconds: 30));
+  Future<void> learnOwner() => voice.saveOwner([
+    Float32List.fromList([1, 0]),
+  ]);
 
-  test('nghe hết cửa sổ rồi ghi và đọc lại điểm', () async {
-    said = 'linh cộng năm';
-    await voice.toggle();
-    expect(score(), 5);
-    expect(speaker.spoken, ['Linh: 5']);
-    expect(voice.note, 'Nghe được: "linh cộng năm"');
-    expect(loaded.single.heard, [0.5, -0.5]);
-    expect(microphone.recording, isFalse);
-    expect(voice.status, VoiceStatus.idle);
+  Future<void> press(String text, {bool owner = true}) {
+    microphone.next = _utterance(text, owner: owner);
+    return voice.toggle();
+  }
+
+  Future<void> say(String text, {bool owner = true}) async {
+    microphone.audio.add(_utterance(text, owner: owner));
+    await settle();
+  }
+
+  group('bấm để nói', () {
+    test('nghe hết cửa sổ rồi ghi và đọc lại điểm', () async {
+      await press('linh cộng năm');
+      expect(score(), 5);
+      expect(speaker.spoken, ['Linh +5 (tổng 5)']);
+      expect(voice.note, 'Nghe được: "linh cộng năm"');
+      expect(microphone.recording, isFalse);
+      expect(voice.status, VoiceStatus.idle);
+    });
+
+    test('bấm lại thì kết thúc sớm và chỉ ghi một lần', () async {
+      final turn = press('linh cộng năm');
+      await voice.toggle();
+      await turn;
+      expect(score(), 5);
+    });
+
+    test('huỷ thì không ghi gì', () async {
+      final turn = press('linh cộng năm');
+      voice.onAppHidden();
+      await turn;
+      expect(score(), 0);
+      expect(microphone.recording, isFalse);
+      expect(voice.status, VoiceStatus.idle);
+    });
+
+    test('đổi người chơi thì nạp lại danh sách tên', () async {
+      await press('linh cộng năm');
+      await press('linh cộng năm');
+      expect(loaded, hasLength(1));
+      await game.addPlayer('Nam');
+      await press('linh cộng năm');
+      expect(loaded, hasLength(2));
+      expect(loaded.first.disposed, isTrue);
+      expect(loaded.last.names, ['Linh', 'Nam']);
+    });
+
+    test('không có quyền micro hoặc không nạp được model', () async {
+      microphone.allowed = false;
+      await press('linh cộng năm');
+      expect(voice.note, 'App chưa được phép dùng micro.');
+
+      microphone.allowed = true;
+      loadError = Exception('thiếu model');
+      await press('linh cộng năm');
+      expect(voice.note, 'Không nghe được, thử lại hoặc gõ lệnh.');
+      expect(microphone.recording, isFalse);
+
+      loadError = null;
+      await press('linh cộng năm');
+      expect(score(), 5);
+    });
+
+    test('chỉ nghe giọng chủ khi đã bật', () async {
+      await learnOwner();
+      await press('linh cộng năm', owner: false);
+      expect(score(), 0);
+      expect(voice.note, startsWith('Bỏ qua giọng lạ'));
+      await press('linh cộng năm');
+      expect(score(), 5);
+      await voice.setOwnerOnly(false);
+      await press('linh cộng năm', owner: false);
+      expect(score(), 10);
+    });
   });
 
-  test('bấm lại thì kết thúc sớm và chỉ ghi một lần', () async {
-    said = 'linh cộng năm';
-    final turn = voice.toggle();
-    await voice.toggle();
-    await turn;
-    expect(score(), 5);
-  });
-
-  test('huỷ thì không ghi gì', () async {
-    said = 'linh cộng năm';
-    final turn = voice.toggle();
-    voice.cancel();
-    await turn;
-    expect(score(), 0);
-    expect(microphone.recording, isFalse);
-    expect(voice.status, VoiceStatus.idle);
-  });
-
-  test('đổi người chơi thì nạp lại danh sách tên', () async {
-    said = 'linh cộng năm';
-    await voice.toggle();
-    await voice.toggle();
-    expect(loaded, hasLength(1));
-    await game.addPlayer('Nam');
-    await voice.toggle();
-    expect(loaded, hasLength(2));
-    expect(loaded.first.disposed, isTrue);
-    expect(loaded.last.names, ['Linh', 'Nam']);
-  });
-
-  test('không có quyền micro hoặc không nạp được model', () async {
+  test('ghi câu mẫu', () async {
+    microphone.next = _utterance('bảng điểm ơi');
+    expect((await voice.captureSample()).embedding, [1, 0]);
+    microphone.next = Uint8List(100);
+    expect((await voice.captureSample()).error, startsWith('Câu ngắn'));
     microphone.allowed = false;
-    await voice.toggle();
-    expect(voice.note, 'App chưa được phép dùng micro.');
+    expect(
+      (await voice.captureSample()).error,
+      'App chưa được phép dùng micro.',
+    );
+    expect(voice.status, VoiceStatus.idle);
+  });
 
-    microphone.allowed = true;
-    loadError = Exception('thiếu model');
-    await voice.toggle();
-    expect(voice.note, 'Không nghe được, thử lại hoặc gõ lệnh.');
+  group('nghe suốt ván', () {
+    setUp(() => voice.startHandsFree());
+    tearDown(() => voice.stopHandsFree());
+
+    test('chỉ ghi câu có lời gọi', () async {
+      expect(background.running, isTrue);
+      await say('linh cộng năm');
+      expect(score(), 0);
+      await say('đánh đi bảng điểm ơi linh cộng năm');
+      expect(score(), 5);
+      expect(speaker.spoken, ['Linh +5 (tổng 5)']);
+    });
+
+    test('gọi trước, nói lệnh sau, hết hạn thì thôi', () async {
+      await say('bảng điểm ơi');
+      expect(called, 1);
+      expect(voice.status, VoiceStatus.listening);
+      await say('linh cộng năm');
+      expect(score(), 5);
+      await say('linh cộng năm');
+      expect(score(), 5);
+
+      await say('bảng điểm ơi');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(voice.status, VoiceStatus.idle);
+    });
+
+    test('hỏi lại thì trả lời không cần gọi', () async {
+      await say('bảng điểm ơi lin cộng năm');
+      expect(game.pending, isNotNull);
+      await say('đúng rồi');
+      expect(score(), 5);
+    });
+
+    test('bỏ qua giọng lạ, kể cả lúc đang chờ lệnh', () async {
+      await learnOwner();
+      await say('bảng điểm ơi linh cộng năm', owner: false);
+      expect(score(), 0);
+      expect(speaker.spoken, isEmpty);
+      await say('bảng điểm ơi');
+      await say('linh cộng chín', owner: false);
+      await say('linh cộng năm');
+      expect(score(), 5);
+    });
+
+    test('câu thường nghe giống lời gọi thì im lặng', () async {
+      await say('bảng điểm ở đâu');
+      expect(speaker.spoken, isEmpty);
+      await say('bảng điểm ở linh cộng năm');
+      expect(score(), 5);
+    });
+
+    test('không nghe chính tiếng mình', () async {
+      speaker.hold = Completer();
+      await say('bảng điểm ơi linh cộng năm');
+      await say('bảng điểm ơi linh cộng năm');
+      expect(score(), 5);
+      speaker.hold!.complete();
+      speaker.hold = null;
+      await settle();
+      await say('bảng điểm ơi linh cộng năm');
+      expect(score(), 10);
+    });
+
+    test('bấm nút thì nói luôn không cần gọi', () async {
+      await voice.toggle();
+      await say('linh cộng năm');
+      expect(score(), 5);
+    });
+
+    test('app bị che thì nghe tiếp chỉ khi máy hỗ trợ', () async {
+      voice.onAppHidden();
+      await settle();
+      expect(voice.handsFree, isTrue);
+      background.isSupported = false;
+      voice.onAppHidden();
+      await settle();
+      expect(voice.handsFree, isFalse);
+      expect(microphone.recording, isFalse);
+      expect(background.running, isFalse);
+    });
+
+    test('micro bị ngắt thì tắt hẳn và báo', () async {
+      unawaited(microphone.audio.close());
+      await settle();
+      expect(voice.handsFree, isFalse);
+      expect(voice.note, 'Micro đã dừng.');
+      expect(background.running, isFalse);
+    });
+  });
+
+  test('không bật được dịch vụ nền thì trả lại micro', () async {
+    background.fails = true;
+    await voice.startHandsFree();
+    expect(voice.handsFree, isFalse);
+    expect(voice.status, VoiceStatus.idle);
     expect(microphone.recording, isFalse);
+  });
 
-    loadError = null;
-    said = 'linh cộng năm';
-    await voice.toggle();
-    expect(score(), 5);
+  group('lời gọi', () {
+    String? command(String text) => findWakePhrase(
+      Transcript([for (final w in text.split(' ')) SpokenWord(w, 0)]),
+    )?.command;
+
+    test('nhận và không nhận', () {
+      expect(command('bảng điểm ơi linh cộng năm'), 'linh cộng năm');
+      expect(command('bản điểm ơi hoàn tác'), 'hoàn tác');
+      expect(command('bảng điểm ơi'), '');
+      expect(command('bảng điểm đâu rồi'), isNull);
+      expect(command('trời ơi'), isNull);
+      expect(command('bảng điểm'), isNull);
+    });
+  });
+
+  test('ghép mảnh từ và lấy vị trí', () {
+    final words = joinTokens(
+      [' BẢNG', ' ', 'Đ', 'IỂM'],
+      [0.5, 1, 1, 1.1],
+    ).words;
+    expect(words.map((w) => w.text), ['bảng', 'điểm']);
+    expect(words.map((w) => w.start), [0, 8000]);
+  });
+
+  test('câu ngắn đòi độ giống thấp hơn', () {
+    double at(double seconds, [Strictness s = Strictness.normal]) =>
+        requiredSimilarity((seconds * speechSampleRate).round(), s);
+    expect(at(0.3), lessThan(at(1)));
+    expect(at(1), lessThan(at(2)));
+    expect(at(2), at(5));
+    expect(at(2, Strictness.easy), lessThan(at(2)));
+    expect(at(2, Strictness.strict), greaterThan(at(2)));
+  });
+
+  test('lưu và đọc lại cài đặt giọng, file hỏng thì về mặc định', () async {
+    final dir = await Directory.systemTemp.createTemp('vi_score');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/voice.json');
+    final store = FileVoiceSettingsStore(() async => file);
+    expect((await store.load()).owner, isNull);
+    await store.save(
+      VoiceSettings(
+        owner: OwnerVoice([
+          Float32List.fromList([3, 4]),
+        ]),
+        ownerOnly: true,
+        strictness: Strictness.strict,
+      ),
+    );
+    final loaded = await store.load();
+    expect(loaded.filtersVoice, isTrue);
+    expect(loaded.strictness, Strictness.strict);
+    expect(
+      loaded.owner!.similarity(Float32List.fromList([6, 8])),
+      closeTo(1, 1e-6),
+    );
+    await file.writeAsString('{hỏng');
+    expect((await store.load()).filtersVoice, isFalse);
   });
 
   test('đổi ký hiệu thành lời', () {
     expect(speakable('Linh: 10, Nam: -2'), 'Linh 10, Nam âm 2');
+    expect(
+      speakable('Linh +5 (tổng 5), Nam -2 (tổng -2)'),
+      'Linh cộng 5, tổng 5, Nam trừ 2, tổng âm 2',
+    );
     expect(
       speakable('Ý bạn là Linh +5, Nam -2?'),
       'Ý bạn là Linh cộng 5, Nam trừ 2?',

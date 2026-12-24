@@ -17,6 +17,7 @@ dependencies:
   sqflite: ^2.4.2+1
   unorm_dart: ^0.3.4
   uuid: ^4.7.0
+  wakelock_plus: ^1.7.0
 
 dev_dependencies:
   flutter_test:

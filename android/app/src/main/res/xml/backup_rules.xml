@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Như data_extraction_rules.xml, cho Android 11 trở xuống. -->
+<full-backup-content>
+    <exclude domain="file" path="."/>
+</full-backup-content>

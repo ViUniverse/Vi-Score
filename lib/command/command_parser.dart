@@ -79,7 +79,14 @@ const _minusMisheard = {'chu', 'chua', 'tro'};
 /// Hai cách hiểu có chi phí chênh nhau ít hơn mức này thì coi là mơ hồ.
 const _ambiguityMargin = 5;
 const _maxTokens = 80;
+const _maxQuotedWords = 8;
 const _maxAlternatives = 6;
+
+bool _isHesitation(List<Token> tokens) =>
+    tokens.every((t) => _hesitations.contains(t.key));
+
+/// Câu rỗng hoặc chỉ có tiếng ừ, à.
+bool isHesitation(String text) => _isHesitation(tokenize(text));
 
 /// Hiểu một câu lệnh tiếng Việt với danh sách người chơi cho trước.
 ///
@@ -89,7 +96,7 @@ const _maxAlternatives = 6;
 Command parseCommand(String text, List<Player> players) {
   final tokens = tokenize(text);
   // Đoạn im lặng thường bị model chép thành "ừ".
-  if (tokens.every((t) => _hesitations.contains(t.key))) {
+  if (_isHesitation(tokens)) {
     return const UnclearCommand('Chưa nghe thấy gì.');
   }
   if (tokens.length > _maxTokens) {
@@ -300,7 +307,9 @@ class _ScoreParser {
         if (_operatorAt(i) case final op? when op.cost < 30) i,
     ];
     if (operators.isEmpty) {
-      return 'Chưa hiểu "${tokens.map((t) => t.text).join(' ')}".';
+      final heard = tokens.take(_maxQuotedWords).map((t) => t.text).join(' ');
+      final more = tokens.length > _maxQuotedWords ? '…' : '';
+      return 'Chưa hiểu "$heard$more".';
     }
 
     var start = 0;

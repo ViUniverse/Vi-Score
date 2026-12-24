@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'data/score_store.dart';
 import 'game_controller.dart';
 import 'speech/device_audio.dart';
+import 'speech/owner_voice.dart';
 import 'speech/speech_model.dart';
 import 'speech/voice_controller.dart';
 import 'ui/scoreboard_screen.dart';
@@ -17,7 +19,11 @@ Future<void> main() async {
     game: controller,
     microphone: DeviceMicrophone(),
     loadTranscriber: loadBundledRecognizer,
+    loadTools: loadBundledVoiceTools,
     speaker: DeviceSpeaker(),
+    background: DeviceBackgroundListening(),
+    settingsStore: FileVoiceSettingsStore(voiceSettingsFile),
+    onCalled: HapticFeedback.heavyImpact,
   );
   runApp(ViScoreApp(controller: controller, voice: voice));
   unawaited(voice.warmUp());

@@ -40,7 +40,7 @@ void main() {
 
   test('điểm còn nguyên sau khi mở lại app', () async {
     await game.runCommand('Linh cộng mười, Nam trừ hai');
-    expect(game.message, 'Linh: 10, Nam: -2');
+    expect(game.message, 'Linh +10 (tổng 10), Nam -2 (tổng -2)');
     await store.close();
     await open();
     expect(scores(), {'Linh': 10, 'Nam': -2});

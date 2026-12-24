@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../domain/models.dart';
 import '../game_controller.dart';
 import '../speech/voice_controller.dart';
+import '../speech/wake_phrase.dart';
 import 'players_sheet.dart';
+import 'voice_settings_screen.dart';
 
 class ScoreboardScreen extends StatelessWidget {
   const ScoreboardScreen({
@@ -38,6 +40,19 @@ class ScoreboardScreen extends StatelessWidget {
               tooltip: 'Người chơi',
               icon: const Icon(Icons.group),
               onPressed: () => showPlayersSheet(context, controller),
+            ),
+            IconButton(
+              tooltip: 'Giọng của tôi',
+              icon: Icon(
+                voice.settings.filtersVoice
+                    ? Icons.record_voice_over
+                    : Icons.record_voice_over_outlined,
+              ),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => VoiceSettingsScreen(voice: voice),
+                ),
+              ),
             ),
           ],
         ),
@@ -195,7 +210,7 @@ class _CommandBarState extends State<_CommandBar> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onHide: widget.voice.cancel);
+    _lifecycle = AppLifecycleListener(onHide: widget.voice.onAppHidden);
   }
 
   @override
@@ -264,7 +279,11 @@ class _CommandBarState extends State<_CommandBar> {
                   ),
                 ],
               ),
-            _MicButton(voice: voice),
+            // Đang gõ thì nhường chỗ cho bảng điểm.
+            if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
+              _HandsFreeSwitch(voice: voice),
+              _MicButton(voice: voice),
+            ],
             TextField(
               controller: _input,
               focusNode: _focus,
@@ -288,6 +307,24 @@ class _CommandBarState extends State<_CommandBar> {
   }
 }
 
+class _HandsFreeSwitch extends StatelessWidget {
+  const _HandsFreeSwitch({required this.voice});
+
+  final VoiceController voice;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    dense: true,
+    title: const Text('Nghe suốt ván'),
+    subtitle: const Text('Ví dụ: "$wakePhrase, Linh cộng năm"'),
+    value: voice.handsFree,
+    onChanged: voice.handsFree || voice.status == VoiceStatus.idle
+        ? (on) => on ? voice.startHandsFree() : voice.stopHandsFree()
+        : null,
+  );
+}
+
 class _MicButton extends StatelessWidget {
   const _MicButton({required this.voice});
 
@@ -296,9 +333,14 @@ class _MicButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, label) = switch (voice.status) {
+      VoiceStatus.idle when voice.handsFree => (Icons.mic, 'Nói không cần gọi'),
       VoiceStatus.idle => (Icons.mic, 'Bấm để nói'),
+      VoiceStatus.listening when voice.handsFree => (
+        Icons.hearing,
+        'Đang chờ lệnh',
+      ),
       VoiceStatus.listening => (Icons.stop, 'Đang nghe, bấm khi nói xong'),
-      VoiceStatus.recognizing => (Icons.hourglass_empty, 'Đang hiểu lệnh'),
+      VoiceStatus.recognizing => (Icons.hourglass_empty, 'Đang xử lý'),
     };
     final colors = Theme.of(context).colorScheme;
     return FilledButton.icon(

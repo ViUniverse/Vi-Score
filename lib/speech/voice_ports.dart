@@ -11,14 +11,57 @@ abstract interface class Microphone {
   Future<void> dispose();
 }
 
+class SpokenWord {
+  const SpokenWord(this.text, this.start);
+
+  final String text;
+
+  /// Vị trí mẫu âm thanh nơi từ bắt đầu.
+  final int start;
+}
+
+class Transcript {
+  const Transcript(this.words);
+
+  final List<SpokenWord> words;
+
+  String get text => words.map((w) => w.text).join(' ');
+}
+
 abstract interface class Transcriber {
-  Future<String> transcribe(Float32List samples);
+  Future<Transcript> transcribe(Float32List samples);
   void dispose();
 }
 
+/// Cắt dòng âm thanh thành từng câu nói, bỏ các đoạn im lặng.
+abstract interface class SpeechSplitter {
+  /// Nạp thêm âm thanh, trả về các câu vừa nói xong.
+  List<Float32List> add(Float32List samples);
+
+  /// Trả về cả câu đang nói dở rồi bắt đầu lại từ đầu.
+  List<Float32List> flush();
+  void reset();
+  void dispose();
+}
+
+abstract interface class VoiceTools {
+  /// Dấu giọng của một đoạn nói.
+  Future<Float32List> embed(Float32List speech);
+  SpeechSplitter createSplitter();
+}
+
 abstract interface class Speaker {
+  /// Hoàn thành khi đã đọc xong.
   Future<void> speak(String text);
   Future<void> stop();
 }
 
+/// Giữ micro hoạt động khi màn hình tắt hoặc app bị che.
+abstract interface class BackgroundListening {
+  bool get isSupported;
+  Future<void> start();
+  Future<void> stop();
+}
+
 typedef TranscriberLoader = Future<Transcriber> Function(List<String> names);
+typedef VoiceToolsLoader = Future<VoiceTools> Function();

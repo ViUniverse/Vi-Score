@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:record/record.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'voice_ports.dart';
 
@@ -40,6 +44,7 @@ class DeviceSpeaker implements Speaker {
   Future<bool> _prepare() async {
     if (await _tts.isLanguageAvailable('vi-VN') != true) return false;
     await _tts.setLanguage('vi-VN');
+    await _tts.awaitSpeakCompletion(true);
     return true;
   }
 
@@ -62,8 +67,33 @@ class DeviceSpeaker implements Speaker {
   }
 }
 
+/// Android: dịch vụ nền loại microphone kèm thông báo đang nghe. Nền tảng khác
+/// chỉ nghe được khi app đang mở.
+class DeviceBackgroundListening implements BackgroundListening {
+  static const _channel = MethodChannel('vi_score/listening');
+
+  @override
+  bool get isSupported => Platform.isAndroid;
+
+  @override
+  Future<void> start() async {
+    if (isSupported) await _channel.invokeMethod<void>('start');
+    await WakelockPlus.enable();
+  }
+
+  @override
+  Future<void> stop() async {
+    await WakelockPlus.disable();
+    if (isSupported) await _channel.invokeMethod<void>('stop');
+  }
+}
+
 /// Đổi ký hiệu thành lời: "Nam: -2" -> "Nam âm 2", "Linh +5" -> "Linh cộng 5".
 String speakable(String text) => text
+    .replaceAllMapped(
+      RegExp(r' \(tổng (-?)(\d+)\)'),
+      (m) => ', tổng ${m[1]!.isEmpty ? '' : 'âm '}${m[2]}',
+    )
     .replaceAllMapped(RegExp(r': -(\d)'), (m) => ' âm ${m[1]}')
     .replaceAllMapped(RegExp(r': (\d)'), (m) => ' ${m[1]}')
     .replaceAllMapped(RegExp(r' \+(\d)'), (m) => ' cộng ${m[1]}')

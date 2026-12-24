@@ -68,9 +68,20 @@ class GameController extends ChangeNotifier {
     String? sourceText,
   }) async {
     await _store.addScores(changes, sourceText: sourceText);
-    final changed = {for (final c in changes) c.player.id};
+    // Nhắc lại cả số vừa ghi, để nghe là biết app hiểu sai.
+    final deltas = <Player, int>{};
+    for (final change in changes) {
+      deltas.update(
+        change.player,
+        (delta) => delta + change.delta,
+        ifAbsent: () => change.delta,
+      );
+    }
     await _refresh(
-      () => _totals(_state.players.where((p) => changed.contains(p.id))),
+      () => [
+        for (final MapEntry(key: player, value: delta) in deltas.entries)
+          '${ScoreChange(player, delta)} (tổng ${_state.scoreOf(player)})',
+      ].join(', '),
     );
   }
 

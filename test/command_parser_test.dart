@@ -79,7 +79,7 @@ void main() {
       'Nam trừ xyz': 'unclear: Nam trừ mấy?',
       'cộng năm': 'unclear: Chưa nghe rõ tên người chơi.',
       'ê mày đánh lá đó làm gì vậy trời':
-          'unclear: Chưa hiểu "ê mày đánh lá đó làm gì vậy trời".',
+          'unclear: Chưa hiểu "ê mày đánh lá đó làm gì vậy…".',
       '': 'unclear: Chưa nghe thấy gì.',
       'ừ': 'unclear: Chưa nghe thấy gì.',
     });

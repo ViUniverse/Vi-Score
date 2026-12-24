@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dấu giọng (và model) nằm trong files/ và không được rời khỏi máy. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="."/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="."/>
+    </device-transfer>
+</data-extraction-rules>

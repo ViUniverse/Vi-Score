@@ -11,7 +11,14 @@ import 'voice_ports.dart';
 
 // Không thêm các từ chỉ số: khi thử, ưu tiên chúng làm model tự thêm số, ví dụ
 // "một trăm" thành "một trăm mười".
-const _commandWords = ['CỘNG', 'TRỪ', 'HOÀN TÁC', 'TỔNG ĐIỂM', 'VÁN MỚI'];
+const _commandWords = [
+  'CỘNG',
+  'TRỪ',
+  'HOÀN TÁC',
+  'TỔNG ĐIỂM',
+  'VÁN MỚI',
+  'BẢNG ĐIỂM ƠI',
+];
 
 const _commandScore = 1.0;
 const _nameScore = 2.0;
@@ -93,9 +100,9 @@ class SpeechRecognizer implements Transcriber {
         name,
   };
 
-  /// Chép lại [samples] (mono, 16 kHz, từ -1 đến 1) thành chữ thường.
+  /// Chép lại [samples] (mono, 16 kHz, từ -1 đến 1) thành các từ chữ thường.
   @override
-  Future<String> transcribe(Float32List samples) {
+  Future<Transcript> transcribe(Float32List samples) {
     final address = _recognizer.ptr.address;
     final config = _recognizer.config;
     final libraryPath = _nativeLibraryPath;
@@ -113,7 +120,8 @@ class SpeechRecognizer implements Transcriber {
           sampleRate: speechSampleRate,
         );
         recognizer.decode(stream);
-        return normalize(recognizer.getResult(stream).text);
+        final result = recognizer.getResult(stream);
+        return joinTokens(result.tokens, result.timestamps);
       } finally {
         stream.free();
       }
@@ -124,9 +132,32 @@ class SpeechRecognizer implements Transcriber {
   void dispose() => _recognizer.free();
 }
 
+const _padding = speechSampleRate ~/ 2;
+
+/// Ghép các mảnh từ của model thành từ. Mảnh mở đầu một từ có dấu cách hoặc
+/// "▁" ở trước. [timestamps] tính bằng giây trên âm thanh đã thêm im lặng.
+Transcript joinTokens(List<String> tokens, List<double> timestamps) {
+  final words = <SpokenWord>[];
+  for (var i = 0; i < tokens.length; i++) {
+    final startsWord = tokens[i].startsWith(RegExp('[ ▁]'));
+    final piece = tokens[i].replaceAll(RegExp('[ ▁]'), '');
+    if (startsWord || words.isEmpty) {
+      final start = (timestamps[i] * speechSampleRate).round() - _padding;
+      words.add(SpokenWord(piece, start < 0 ? 0 : start));
+    } else {
+      final last = words.removeLast();
+      words.add(SpokenWord(last.text + piece, last.start));
+    }
+  }
+  return Transcript([
+    for (final word in words)
+      if (word.text.isNotEmpty) SpokenWord(normalize(word.text), word.start),
+  ]);
+}
+
 /// Thêm 0,5 giây im lặng ở hai đầu; thiếu nó model hay mất chữ đầu, tức là mất
 /// tên người chơi.
 Float32List padWithSilence(Float32List samples) {
-  const padding = speechSampleRate ~/ 2;
+  const padding = _padding;
   return Float32List(samples.length + 2 * padding)..setAll(padding, samples);
 }
