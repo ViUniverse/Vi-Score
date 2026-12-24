@@ -129,3 +129,7 @@ FLUTTER_XCODE_ARCHS=arm64 flutter build ios --simulator --debug
 - `assets/speech/bpe.vocab` sinh từ `bpe.model` của model bằng sentencepiece, mỗi dòng gồm token và điểm. Đổi model thì phải sinh lại.
 
 </details>
+
+## Giấy phép
+
+Code của Vi-Score dùng [giấy phép MIT](LICENSE). Các model giọng nói giữ giấy phép riêng của tác giả (Apache 2.0 và MIT), ghi trong [NOTICE.txt](assets/speech/NOTICE.txt).
