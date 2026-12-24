@@ -77,16 +77,15 @@ Nghe chưa chắc tên hoặc số thì app hỏi lại trước khi ghi. Câu c
 ## App hiểu lời nói ra sao
 
 ```mermaid
-flowchart LR
-  mic([Micro]) --> cut[Cắt thành câu]
-  cut --> text[Chuyển thành chữ]
+flowchart TD
+  mic(["Micro: 'Bảng điểm ơi, Linh cộng năm'"]) --> text[Cắt câu và chuyển thành chữ]
   text --> wake{Có gọi<br/>Bảng điểm ơi?}
-  wake -- Không --> skip([Bỏ qua])
   wake -- Có --> owner{Đúng giọng<br/>chủ máy?}
+  wake -- Không --> skip([Bỏ qua])
   owner -- Không --> skip
   owner -- Có --> parse[Tách tên và số]
-  parse -- Chưa chắc --> ask([Hỏi lại])
   parse -- Rõ --> score([Ghi điểm và đọc lại])
+  parse -- Chưa chắc --> ask([Hỏi lại])
 ```
 
 - **Bấm Nói** thì không cần gọi "Bảng điểm ơi". Bước so giọng chỉ chạy khi bạn bật "Chỉ nghe giọng tôi".
