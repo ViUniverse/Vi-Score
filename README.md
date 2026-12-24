@@ -1,46 +1,132 @@
-# Vi-Score
+<img src="docs/images/bia.webp" alt="Vi-Score: nói là có điểm. Bảng điểm tiếng Việt, không cần mạng.">
 
-App ghi điểm khi chơi game với bạn bè bằng khẩu lệnh tiếng Việt, ưu tiên Android, chạy offline.
+Vi-Score ghi điểm khi chơi game với bạn bè. Bạn gọi tên và số điểm bằng tiếng Việt, app cộng trừ rồi đọc lại kết quả. Mọi xử lý giọng nói chạy ngay trên điện thoại.
 
-Hiện có: người chơi, bảng điểm, hoàn tác, ván mới, lưu trên máy, nói lệnh bằng nút bấm hoặc gọi "Bảng điểm ơi", chỉ nghe giọng chủ máy, và đọc lại điểm. Mọi xử lý giọng nói chạy ngay trên máy. Chưa có: vẫy tay đánh thức, nhận dạng online.
+> App đang phát triển, ưu tiên Android và chạy được cả trên iPhone. Ảnh dưới đây chụp trên iPhone ảo với giọng máy; app chưa được thử kỹ trên điện thoại thật.
 
-## Lệnh
+## Dùng thế nào
 
-| Lệnh | Ví dụ |
+<table>
+<tr>
+<td width="42%"><img src="docs/images/demo.webp" alt="Ảnh động: nói lệnh, chữ hiện dần, điểm tự đổi, rồi bật nghe suốt ván"></td>
+<td>
+
+**1. Bấm Nói, rồi nói lệnh**
+
+"Linh cộng năm, Nam trừ hai." Chữ hiện ngay trong lúc bạn nói. Nghe đủ lệnh thì app tự ghi, không cần bấm lại.
+
+**2. Hoặc bật Suốt ván để khỏi chạm máy**
+
+Đặt điện thoại giữa bàn và gọi "Bảng điểm ơi, Trang cộng mười hai". Câu nào không có "Bảng điểm ơi" thì app bỏ qua.
+
+**3. Ghi nhầm thì bấm Hoàn tác**
+
+Một lần bấm huỷ cả câu vừa nói, dù câu đó đổi điểm của mấy người.
+
+</td>
+</tr>
+</table>
+
+## Các câu lệnh
+
+| Bạn nói | App làm |
 |---|---|
-| `[tên] cộng/trừ [số]` | "Linh cộng năm", "Linh cộng mười, Nam trừ hai" |
-| Hoàn tác cả câu lệnh gần nhất | "hoàn tác" |
-| Đọc điểm | "tổng điểm" |
-| Ván mới | "ván mới" |
-| Trả lời khi app hỏi lại | "đúng", "không phải" |
+| "Linh cộng năm" | Cộng 5 điểm cho Linh |
+| "Linh cộng mười, Nam trừ hai" | Đổi điểm nhiều người trong một câu |
+| "Tổng điểm" | Đọc điểm của mọi người |
+| "Hoàn tác" | Huỷ câu lệnh gần nhất |
+| "Ván mới" | Đưa điểm về 0, bắt đầu ván sau |
+| "Đúng" hoặc "Không phải" | Trả lời khi app hỏi lại |
 
-Câu có phần chưa rõ thì không ghi phần nào. Tên hoặc số phải đoán thì app hỏi lại trước khi ghi.
+Nghe chưa chắc tên hoặc số thì app hỏi lại trước khi ghi. Câu có phần không hiểu thì app không ghi phần nào.
 
-## Giọng nói
+## Màn hình
 
-- **Chữ hiện trong lúc nói**: model không phải loại streaming, nên app dịch lại đoạn đang nói khoảng 4 lần mỗi giây để hiện chữ. Điểm chỉ ghi theo bản dịch cuối, khi đã nói xong.
-- **Nghe suốt ván**: micro mở liên tục, app chỉ xử lý câu có "Bảng điểm ơi". Android giữ micro bằng dịch vụ nền kèm thông báo; iOS chỉ nghe khi app đang mở.
-- **Chỉ nghe giọng tôi**: đọc 8 câu mẫu, app so dấu giọng của mỗi lệnh với mẫu. Dấu giọng lưu trong vùng riêng của app và không được sao lưu lên mạng. Đây không phải khoá bảo mật.
-- Ngưỡng so giọng ở `lib/speech/owner_voice.dart`, đo bằng giọng máy, cần chỉnh lại theo giọng thật.
+<table>
+<tr>
+<td width="25%"><img src="docs/images/dang-nghe.webp" alt="Đang nghe, chữ hiện theo lời nói"></td>
+<td width="25%"><img src="docs/images/hoan-tac.webp" alt="Đã ghi điểm, có nút Hoàn tác cạnh kết quả"></td>
+<td width="25%"><img src="docs/images/sau-nguoi.webp" alt="Bảng điểm sáu người chia hai cột"></td>
+<td width="25%"><img src="docs/images/toi.webp" alt="Bảng điểm ở giao diện tối"></td>
+</tr>
+<tr align="center">
+<td>Chữ hiện khi đang nói</td>
+<td>Kết quả và Hoàn tác</td>
+<td>Đông người thì chia hai cột</td>
+<td>Giao diện tối</td>
+</tr>
+</table>
 
-## Chạy
+### Lần đầu mở app
+
+<table>
+<tr>
+<td width="25%"><img src="docs/images/chao.webp" alt="Màn chào"></td>
+<td width="25%"><img src="docs/images/nguoi-choi.webp" alt="Thêm người chơi"></td>
+<td width="25%"><img src="docs/images/micro.webp" alt="Xin quyền micro"></td>
+<td width="25%"><img src="docs/images/giong.webp" alt="Chọn chỉ nghe giọng mình"></td>
+</tr>
+<tr align="center">
+<td>1. Chào</td>
+<td>2. Thêm người chơi</td>
+<td>3. Cho phép micro</td>
+<td>4. Học giọng bạn, bỏ qua được</td>
+</tr>
+</table>
+
+## App hiểu lời nói ra sao
+
+```mermaid
+flowchart LR
+  mic([Micro]) --> cut[Cắt thành câu]
+  cut --> text[Chuyển thành chữ]
+  text --> wake{Có gọi<br/>Bảng điểm ơi?}
+  wake -- Không --> skip([Bỏ qua])
+  wake -- Có --> owner{Đúng giọng<br/>chủ máy?}
+  owner -- Không --> skip
+  owner -- Có --> parse[Tách tên và số]
+  parse -- Chưa chắc --> ask([Hỏi lại])
+  parse -- Rõ --> score([Ghi điểm và đọc lại])
+```
+
+- **Bấm Nói** thì không cần gọi "Bảng điểm ơi". Bước so giọng chỉ chạy khi bạn bật "Chỉ nghe giọng tôi".
+- **Riêng tư:** âm thanh không được lưu và không gửi đi đâu. Mẫu giọng của bạn chỉ nằm trong máy.
+- **"Chỉ nghe giọng tôi" không phải khoá bảo mật.** Ngưỡng so giọng mới đo bằng giọng máy, cần chỉnh lại theo giọng thật.
+- **Nghe suốt ván:** Android nghe tiếp khi bạn chuyển app và luôn hiện thông báo. iPhone chỉ nghe khi app đang mở.
+
+## Chạy thử
+
+Cần Flutter có Dart 3.11.5 trở lên. Bản iPhone cần iOS 15 trở lên.
 
 ```bash
-tool/fetch_speech_model.sh   # một lần, tải model 90 MB
+tool/fetch_speech_model.sh   # chạy một lần, tải model khoảng 90 MB
 flutter pub get
-flutter test
 flutter run
 ```
 
-Cần iOS 15 trở lên. Build cho iPhone ảo trên máy Apple silicon: `FLUTTER_XCODE_ARCHS=arm64 flutter build ios --simulator --debug`.
+Kiểm thử bằng `flutter test`. Để build cho iPhone ảo trên máy Apple silicon:
 
-## Cấu trúc
+```bash
+FLUTTER_XCODE_ARCHS=arm64 flutter build ios --simulator --debug
+```
 
-- `lib/command/`: hiểu lệnh và đọc số tiếng Việt, không phụ thuộc Flutter
-- `lib/data/`: SQLite, lưu điểm theo nhật ký sự kiện
-- `lib/speech/`: ghi âm, nhận dạng bằng sherpa-onnx, đọc phản hồi
-- `lib/game_controller.dart`: nối lệnh, dữ liệu và màn hình
-- `lib/ui/`: màn hình, theo phong cách Liquid Glass của Apple; iOS 26 trở lên dùng kính thật của hệ thống (`ios/Runner/AppDelegate.swift`), máy khác vẽ bằng `shaders/glass.frag`
-- `tool/make_icons.swift`: vẽ biểu tượng app
+## Cấu trúc code
 
-`assets/speech/bpe.vocab` sinh từ `bpe.model` của model bằng sentencepiece, mỗi dòng gồm token và điểm. Đổi model thì phải sinh lại.
+| Thư mục | Việc |
+|---|---|
+| `lib/command/` | Hiểu lệnh và đọc số tiếng Việt, không phụ thuộc Flutter |
+| `lib/data/` | Lưu điểm trong SQLite theo nhật ký sự kiện |
+| `lib/speech/` | Ghi âm, nhận dạng bằng [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), so giọng, đọc kết quả |
+| `lib/game_controller.dart` | Nối lệnh, dữ liệu và màn hình |
+| `lib/ui/` | Màn hình và hiệu ứng |
+| `shaders/`, `ios/Runner/AppDelegate.swift` | Hiệu ứng kính: từ iOS 26 dùng Liquid Glass của hệ thống, máy khác dùng shader |
+| `tool/` | Tải model, vẽ biểu tượng app |
+
+<details>
+<summary>Ghi chú kỹ thuật</summary>
+
+- Model nhận dạng không phải loại streaming, nên app dịch lại đoạn đang nói khoảng 4 lần mỗi giây để hiện chữ. Điểm chỉ ghi theo bản dịch cuối.
+- Ngưỡng so giọng nằm ở `lib/speech/owner_voice.dart`.
+- `assets/speech/bpe.vocab` sinh từ `bpe.model` của model bằng sentencepiece, mỗi dòng gồm token và điểm. Đổi model thì phải sinh lại.
+
+</details>
