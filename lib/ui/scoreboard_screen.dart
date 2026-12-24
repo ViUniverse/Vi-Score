@@ -1,0 +1,260 @@
+import 'package:flutter/material.dart';
+
+import '../domain/models.dart';
+import '../game_controller.dart';
+import 'players_sheet.dart';
+
+class ScoreboardScreen extends StatelessWidget {
+  const ScoreboardScreen({super.key, required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) {
+      final state = controller.state;
+      return Scaffold(
+        appBar: AppBar(
+          title: Text('Ván ${state.gameNumber}'),
+          actions: [
+            IconButton(
+              tooltip: 'Hoàn tác',
+              icon: const Icon(Icons.undo),
+              onPressed: state.canUndo ? controller.undo : null,
+            ),
+            IconButton(
+              tooltip: 'Ván mới',
+              icon: const Icon(Icons.restart_alt),
+              onPressed: state.players.isEmpty ? null : controller.startNewGame,
+            ),
+            IconButton(
+              tooltip: 'Người chơi',
+              icon: const Icon(Icons.group),
+              onPressed: () => showPlayersSheet(context, controller),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: state.players.isEmpty
+              ? _NoPlayers(controller: controller)
+              : Column(
+                  children: [
+                    Expanded(child: _ScoreList(controller: controller)),
+                    _CommandBar(controller: controller),
+                  ],
+                ),
+        ),
+      );
+    },
+  );
+}
+
+class _NoPlayers extends StatelessWidget {
+  const _NoPlayers({required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 16,
+      children: [
+        Text(
+          'Chưa có người chơi',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        FilledButton.icon(
+          icon: const Icon(Icons.person_add),
+          label: const Text('Thêm người chơi'),
+          onPressed: () => showPlayersSheet(context, controller),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ScoreList extends StatelessWidget {
+  const _ScoreList({required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = controller.state;
+    final scores = state.players.map(state.scoreOf);
+    final top = scores.reduce((a, b) => a > b ? a : b);
+    final hasLeader = scores.any((s) => s != top);
+    return ListView.separated(
+      padding: const EdgeInsets.all(12),
+      itemCount: state.players.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final player = state.players[index];
+        final score = state.scoreOf(player);
+        return _ScoreCard(
+          key: ValueKey(player.id),
+          player: player,
+          score: score,
+          leading: hasLeader && score == top,
+          onChange: (delta) =>
+              controller.addScores([ScoreChange(player, delta)]),
+        );
+      },
+    );
+  }
+}
+
+class _ScoreCard extends StatelessWidget {
+  const _ScoreCard({
+    super.key,
+    required this.player,
+    required this.score,
+    required this.leading,
+    required this.onChange,
+  });
+
+  final Player player;
+  final int score;
+  final bool leading;
+  final ValueChanged<int> onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      color: leading ? colors.primaryContainer : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                player.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.headlineSmall,
+              ),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 130),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '$score',
+                  style: theme.textTheme.displayMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Trừ 1 cho ${player.name}',
+              icon: const Icon(Icons.remove),
+              onPressed: () => onChange(-1),
+            ),
+            IconButton(
+              tooltip: 'Cộng 1 cho ${player.name}',
+              icon: const Icon(Icons.add),
+              onPressed: () => onChange(1),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Phản hồi của lệnh gần nhất và ô gõ lệnh, dùng khi chưa nói được.
+class _CommandBar extends StatefulWidget {
+  const _CommandBar({required this.controller});
+
+  final GameController controller;
+
+  @override
+  State<_CommandBar> createState() => _CommandBarState();
+}
+
+class _CommandBarState extends State<_CommandBar> {
+  final _input = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _input.text;
+    if (text.trim().isEmpty) return;
+    _input.clear();
+    _focus.requestFocus();
+    widget.controller.runCommand(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final message = controller.message;
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            if (message != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            if (controller.pending != null)
+              Row(
+                spacing: 8,
+                children: [
+                  FilledButton(
+                    onPressed: controller.confirmPending,
+                    child: const Text('Đúng, ghi điểm'),
+                  ),
+                  TextButton(
+                    onPressed: controller.rejectPending,
+                    child: const Text('Không phải'),
+                  ),
+                ],
+              ),
+            TextField(
+              controller: _input,
+              focusNode: _focus,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _submit(),
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                labelText: 'Gõ lệnh',
+                hintText: 'Linh cộng năm, Nam trừ hai',
+                suffixIcon: IconButton(
+                  tooltip: 'Gửi lệnh',
+                  icon: const Icon(Icons.send),
+                  onPressed: _submit,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
