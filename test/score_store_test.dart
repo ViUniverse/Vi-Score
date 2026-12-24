@@ -46,16 +46,33 @@ void main() {
     expect(scores(), {'Linh': 10, 'Nam': -2});
   });
 
-  test('hoàn tác từng sự kiện rồi báo hết', () async {
+  test('hoàn tác từng câu lệnh rồi báo hết', () async {
+    await game.runCommand('Linh cộng một');
     await game.runCommand('Linh cộng mười, Nam trừ hai');
     await game.runCommand('hoàn tác');
-    expect(game.message, 'Đã huỷ Nam -2.');
-    expect(scores(), {'Linh': 10, 'Nam': 0});
+    expect(game.message, 'Đã huỷ Linh +10, Nam -2.');
+    expect(scores(), {'Linh': 1, 'Nam': 0});
     await game.runCommand('hoàn tác');
     expect(scores(), {'Linh': 0, 'Nam': 0});
     expect(game.state.canUndo, isFalse);
     await game.runCommand('hoàn tác');
     expect(game.message, 'Không có gì để hoàn tác.');
+  });
+
+  test('mở được dữ liệu của bản cũ', () async {
+    await game.runCommand('Linh cộng mười, Nam trừ hai');
+    await store.close();
+    final old = await databaseFactoryFfi.openDatabase(
+      p.join(dir.path, 'test.db'),
+    );
+    await old.execute('ALTER TABLE events DROP COLUMN batch_id');
+    await old.setVersion(1);
+    await old.close();
+
+    await open();
+    expect(scores(), {'Linh': 10, 'Nam': -2});
+    await game.runCommand('hoàn tác');
+    expect(scores(), {'Linh': 10, 'Nam': 0});
   });
 
   test('ván mới về 0 và hoàn tác được', () async {

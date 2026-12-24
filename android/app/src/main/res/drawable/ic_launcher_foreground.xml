@@ -1,0 +1,9 @@
+<!-- Sóng âm có vạch giữa là dấu cộng. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="6.5" android:strokeLineCap="round"
+        android:pathData="M54,40 L54,68 M40,54 L68,54"/>
+    <path android:strokeColor="#CCFFFFFF" android:strokeWidth="6.5" android:strokeLineCap="round"
+        android:pathData="M28.5,46 L28.5,62 M79.5,46 L79.5,62"/>
+</vector>

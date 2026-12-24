@@ -9,7 +9,7 @@ Hiện có: người chơi, bảng điểm, hoàn tác, ván mới, lưu trên m
 | Lệnh | Ví dụ |
 |---|---|
 | `[tên] cộng/trừ [số]` | "Linh cộng năm", "Linh cộng mười, Nam trừ hai" |
-| Hoàn tác | "hoàn tác" |
+| Hoàn tác cả câu lệnh gần nhất | "hoàn tác" |
 | Đọc điểm | "tổng điểm" |
 | Ván mới | "ván mới" |
 | Trả lời khi app hỏi lại | "đúng", "không phải" |
@@ -18,6 +18,7 @@ Câu có phần chưa rõ thì không ghi phần nào. Tên hoặc số phải �
 
 ## Giọng nói
 
+- **Chữ hiện trong lúc nói**: model không phải loại streaming, nên app dịch lại đoạn đang nói khoảng 4 lần mỗi giây để hiện chữ. Điểm chỉ ghi theo bản dịch cuối, khi đã nói xong.
 - **Nghe suốt ván**: micro mở liên tục, app chỉ xử lý câu có "Bảng điểm ơi". Android giữ micro bằng dịch vụ nền kèm thông báo; iOS chỉ nghe khi app đang mở.
 - **Chỉ nghe giọng tôi**: đọc 8 câu mẫu, app so dấu giọng của mỗi lệnh với mẫu. Dấu giọng lưu trong vùng riêng của app và không được sao lưu lên mạng. Đây không phải khoá bảo mật.
 - Ngưỡng so giọng ở `lib/speech/owner_voice.dart`, đo bằng giọng máy, cần chỉnh lại theo giọng thật.
@@ -31,12 +32,15 @@ flutter test
 flutter run
 ```
 
+Cần iOS 15 trở lên. Build cho iPhone ảo trên máy Apple silicon: `FLUTTER_XCODE_ARCHS=arm64 flutter build ios --simulator --debug`.
+
 ## Cấu trúc
 
 - `lib/command/`: hiểu lệnh và đọc số tiếng Việt, không phụ thuộc Flutter
 - `lib/data/`: SQLite, lưu điểm theo nhật ký sự kiện
 - `lib/speech/`: ghi âm, nhận dạng bằng sherpa-onnx, đọc phản hồi
 - `lib/game_controller.dart`: nối lệnh, dữ liệu và màn hình
-- `lib/ui/`: màn hình
+- `lib/ui/`: màn hình, theo phong cách Liquid Glass của Apple; iOS 26 trở lên dùng kính thật của hệ thống (`ios/Runner/AppDelegate.swift`), máy khác vẽ bằng `shaders/glass.frag`
+- `tool/make_icons.swift`: vẽ biểu tượng app
 
 `assets/speech/bpe.vocab` sinh từ `bpe.model` của model bằng sentencepiece, mỗi dòng gồm token và điểm. Đổi model thì phải sinh lại.

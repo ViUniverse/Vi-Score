@@ -31,9 +31,11 @@ class ScoreStore {
     final db = await dbFactory.openDatabase(
       path ?? p.join(await dbFactory.getDatabasesPath(), 'vi_score.db'),
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _create,
+        onUpgrade: (db, from, _) =>
+            db.execute('ALTER TABLE events ADD COLUMN batch_id TEXT'),
       ),
     );
     return ScoreStore._(db);
@@ -64,6 +66,7 @@ class ScoreStore {
         delta INTEGER,
         target_id TEXT UNIQUE REFERENCES events(id),
         source_text TEXT,
+        batch_id TEXT,
         created_at INTEGER NOT NULL
       )''');
     await db.execute('CREATE INDEX events_by_game ON events(game_id)');
@@ -191,6 +194,7 @@ class ScoreStore {
   Future<void> addScores(List<ScoreChange> changes, {String? sourceText}) =>
       _db.transaction((txn) async {
         final gameId = await _currentGameId(txn);
+        final batchId = _uuid.v4();
         for (final change in changes) {
           await txn.insert('events', {
             'id': _uuid.v4(),
@@ -199,6 +203,7 @@ class ScoreStore {
             'player_id': change.player.id,
             'delta': change.delta,
             'source_text': sourceText,
+            'batch_id': batchId,
             'created_at': _now,
           });
         }
@@ -206,26 +211,34 @@ class ScoreStore {
 
   Future<void> startNewGame() => _db.transaction(_insertGame);
 
-  /// Huỷ lần ghi điểm cuối. Nếu vừa mở ván mới và chưa ghi gì thì quay lại ván
+  /// Huỷ lần ghi điểm cuối, gồm mọi người chơi trong cùng một câu lệnh. Nếu vừa mở ván mới và chưa ghi gì thì quay lại ván
   /// trước. Trả về mô tả việc đã huỷ, hoặc null nếu không có gì để huỷ.
   Future<String?> undo() => _db.transaction((txn) async {
     final gameId = await _currentGameId(txn);
+    // Điểm ghi từ bản cũ không có batch_id, nên huỷ từng dòng.
+    const batch = 'COALESCE(e.batch_id, e.id)';
     final last = await txn.rawQuery(
       'SELECT e.id, e.delta, '
       '(SELECT name FROM players WHERE id = e.player_id) AS name '
-      '$_activeScores ORDER BY e.seq DESC LIMIT 1',
-      [gameId],
+      '$_activeScores AND $batch = '
+      '(SELECT $batch $_activeScores ORDER BY e.seq DESC LIMIT 1) '
+      'ORDER BY e.seq',
+      [gameId, gameId],
     );
     if (last.isNotEmpty) {
-      final event = last.first;
-      await txn.insert('events', {
-        'id': _uuid.v4(),
-        'game_id': gameId,
-        'type': 'undo',
-        'target_id': event['id'],
-        'created_at': _now,
-      });
-      return '${event['name']} ${formatDelta(event['delta']! as int)}';
+      for (final event in last) {
+        await txn.insert('events', {
+          'id': _uuid.v4(),
+          'game_id': gameId,
+          'type': 'undo',
+          'target_id': event['id'],
+          'created_at': _now,
+        });
+      }
+      return [
+        for (final event in last)
+          '${event['name']} ${formatDelta(event['delta']! as int)}',
+      ].join(', ');
     }
     final gameCount = Sqflite.firstIntValue(
       await txn.rawQuery('SELECT COUNT(*) FROM games'),

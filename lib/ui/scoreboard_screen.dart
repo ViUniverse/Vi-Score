@@ -1,13 +1,21 @@
-import 'package:flutter/material.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/rendering.dart';
 
 import '../domain/models.dart';
 import '../game_controller.dart';
 import '../speech/voice_controller.dart';
-import '../speech/wake_phrase.dart';
+import 'command_dock.dart';
 import 'players_sheet.dart';
+import 'score_tile.dart';
+import 'style.dart';
 import 'voice_settings_screen.dart';
+import 'widgets/ambient.dart';
+import 'widgets/glass.dart';
+import 'widgets/pressable.dart';
 
-class ScoreboardScreen extends StatelessWidget {
+class ScoreboardScreen extends StatefulWidget {
   const ScoreboardScreen({
     super.key,
     required this.controller,
@@ -18,57 +26,178 @@ class ScoreboardScreen extends StatelessWidget {
   final VoiceController voice;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([controller, voice]),
-    builder: (context, _) {
-      final state = controller.state;
-      return Scaffold(
-        appBar: AppBar(
-          title: Text('Ván ${state.gameNumber}'),
-          actions: [
-            IconButton(
-              tooltip: 'Hoàn tác',
-              icon: const Icon(Icons.undo),
-              onPressed: state.canUndo ? controller.undo : null,
-            ),
-            IconButton(
-              tooltip: 'Ván mới',
-              icon: const Icon(Icons.restart_alt),
-              onPressed: state.players.isEmpty ? null : controller.startNewGame,
-            ),
-            IconButton(
-              tooltip: 'Người chơi',
-              icon: const Icon(Icons.group),
-              onPressed: () => showPlayersSheet(context, controller),
-            ),
-            IconButton(
-              tooltip: 'Giọng của tôi',
-              icon: Icon(
-                voice.settings.filtersVoice
-                    ? Icons.record_voice_over
-                    : Icons.record_voice_over_outlined,
+  State<ScoreboardScreen> createState() => _ScoreboardScreenState();
+}
+
+class _ScoreboardScreenState extends State<ScoreboardScreen> {
+  static const _barHeight = 64.0;
+
+  /// Bảng điểm cuộn bên dưới khung lệnh nên phải chừa đúng chiều cao của nó.
+  double _dockHeight = 170;
+
+  /// Chiều cao lúc khung lệnh gọn nhất. Thẻ điểm tính theo số này để không co
+  /// giãn mỗi khi phản hồi dài thêm một dòng.
+  double _restingDockHeight = 170;
+
+  void _onDockHeight(double height) => setState(() {
+    _dockHeight = height;
+    _restingDockHeight = math.min(_restingDockHeight, height);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final voice = widget.voice;
+    return CupertinoPageScaffold(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([controller, voice]),
+        builder: (context, _) {
+          final state = controller.state;
+          final empty = state.players.isEmpty;
+          final top = MediaQuery.paddingOf(context).top + _barHeight;
+          return Ambient(
+            step: controller.messageCount,
+            colors: [
+              if (empty) playerColor(0).bright,
+              for (var i = 0; i < math.min(4, state.players.length); i++)
+                playerColor(i).bright,
+            ],
+            child: BackdropGroup(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: empty
+                        ? _NoPlayers(controller: controller)
+                        : _FadeUnderBar(
+                            height: top,
+                            child: _ScoreGrid(
+                              controller: controller,
+                              top: top + 6,
+                              dockHeight: _dockHeight,
+                              restingDockHeight: _restingDockHeight,
+                            ),
+                          ),
+                  ),
+                  SafeArea(
+                    bottom: false,
+                    child: SizedBox(
+                      height: _barHeight,
+                      child: _TopBar(controller: controller, voice: voice),
+                    ),
+                  ),
+                  if (!empty)
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: _MeasureHeight(
+                        onChanged: _onDockHeight,
+                        child: CommandDock(
+                          controller: controller,
+                          voice: voice,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => VoiceSettingsScreen(voice: voice),
-                ),
-              ),
             ),
-          ],
-        ),
-        body: SafeArea(
-          child: state.players.isEmpty
-              ? _NoPlayers(controller: controller)
-              : Column(
-                  children: [
-                    Expanded(child: _ScoreList(controller: controller)),
-                    _CommandBar(controller: controller, voice: voice),
-                  ],
-                ),
-        ),
-      );
-    },
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Thẻ điểm cuộn lên thì mờ dần dưới thanh trên cùng.
+class _FadeUnderBar extends StatelessWidget {
+  const _FadeUnderBar({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (area) => LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: const [Color(0x00000000), Color(0xFF000000)],
+      stops: [height * 0.55 / area.height, height / area.height],
+    ).createShader(area),
+    child: child,
   );
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.controller, required this.voice});
+
+  final GameController controller;
+  final VoiceController voice;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = controller.state;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 14, 0),
+      child: Row(
+        spacing: 8,
+        children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                header: true,
+                child: AnimatedSwitcher(
+                  duration: motion(context, const Duration(milliseconds: 360)),
+                  child: Text(
+                    'Ván ${state.gameNumber}',
+                    key: ValueKey(state.gameNumber),
+                    style: context.title,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Glass(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleButton(
+                  label: 'Ván mới',
+                  icon: CupertinoIcons.arrow_counterclockwise,
+                  onPressed: state.players.isEmpty
+                      ? null
+                      : controller.startNewGame,
+                ),
+              ],
+            ),
+          ),
+          Glass(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleButton(
+                  label: 'Người chơi',
+                  icon: CupertinoIcons.person_2,
+                  onPressed: () => showPlayersSheet(context, controller),
+                ),
+                CircleButton(
+                  label: 'Giọng của tôi',
+                  icon: voice.settings.filtersVoice
+                      ? CupertinoIcons.person_crop_circle_fill
+                      : CupertinoIcons.waveform,
+                  onPressed: () => Navigator.of(context).push(
+                    CupertinoPageRoute<void>(
+                      builder: (_) => VoiceSettingsScreen(voice: voice),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _NoPlayers extends StatelessWidget {
@@ -77,285 +206,169 @@ class _NoPlayers extends StatelessWidget {
   final GameController controller;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 16,
-      children: [
-        Text(
-          'Chưa có người chơi',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        FilledButton.icon(
-          icon: const Icon(Icons.person_add),
-          label: const Text('Thêm người chơi'),
-          onPressed: () => showPlayersSheet(context, controller),
-        ),
-      ],
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 24,
+        children: [
+          Text(
+            'Chưa có\nngười chơi',
+            textAlign: TextAlign.center,
+            style: context.title,
+          ),
+          PillButton(
+            text: 'Thêm người chơi',
+            icon: CupertinoIcons.add,
+            onPressed: () => showPlayersSheet(context, controller),
+          ),
+        ],
+      ),
     ),
   );
 }
 
-class _ScoreList extends StatelessWidget {
-  const _ScoreList({required this.controller});
+/// Đến 3 người thì mỗi người một hàng, đông hơn thì hai cột. Thẻ cao vừa đủ
+/// lấp màn hình để số càng to càng tốt.
+class _ScoreGrid extends StatelessWidget {
+  const _ScoreGrid({
+    required this.controller,
+    required this.top,
+    required this.dockHeight,
+    required this.restingDockHeight,
+  });
+
+  static const _gap = 8.0;
 
   final GameController controller;
+  final double top;
+  final double dockHeight;
+  final double restingDockHeight;
 
   @override
   Widget build(BuildContext context) {
     final state = controller.state;
-    final scores = state.players.map(state.scoreOf);
-    final top = scores.reduce((a, b) => a > b ? a : b);
-    final hasLeader = scores.any((s) => s != top);
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: state.players.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final player = state.players[index];
-        final score = state.scoreOf(player);
-        return _ScoreCard(
-          key: ValueKey(player.id),
-          player: player,
-          score: score,
-          leading: hasLeader && score == top,
-          onChange: (delta) =>
-              controller.addScores([ScoreChange(player, delta)]),
+    final players = state.players;
+    final scores = players.map(state.scoreOf);
+    final best = scores.reduce(math.max);
+    final hasLeader = scores.any((s) => s != best);
+    final columns = players.length <= 3 ? 1 : 2;
+    final rows = (players.length / columns).ceil();
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+
+    // Hàng cuối kéo màu xuống sau khung lệnh, để kính có hình mà khúc xạ.
+    Widget tile(int index, double height, double tail) => _Entrance(
+      key: ValueKey(players[index].id),
+      order: index,
+      child: ScoreTile(
+        player: players[index],
+        color: playerColor(index),
+        score: state.scoreOf(players[index]),
+        gameNumber: state.gameNumber,
+        leading: hasLeader && state.scoreOf(players[index]) == best,
+        height: height,
+        tail: tail,
+        onChange: (delta) =>
+            controller.addScores([ScoreChange(players[index], delta)]),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final room = box.maxHeight - top - restingDockHeight - _gap * rows;
+        final least = (columns == 1 ? 128.0 : 176.0) * math.max(1.0, textScale);
+        final height = math.max(least, room / rows);
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            _gap,
+            top,
+            _gap,
+            _gap + dockHeight - restingDockHeight,
+          ),
+          child: Column(
+            spacing: _gap,
+            children: [
+              for (var row = 0; row < rows; row++)
+                Row(
+                  spacing: _gap,
+                  children: [
+                    for (
+                      var i = row * columns;
+                      i < math.min((row + 1) * columns, players.length);
+                      i++
+                    )
+                      Expanded(
+                        child: tile(
+                          i,
+                          height,
+                          row == rows - 1 ? restingDockHeight : 0,
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-class _ScoreCard extends StatelessWidget {
-  const _ScoreCard({
-    super.key,
-    required this.player,
-    required this.score,
-    required this.leading,
-    required this.onChange,
-  });
+/// Lần đầu hiện ra, các thẻ nảy lên lần lượt.
+class _Entrance extends StatelessWidget {
+  const _Entrance({super.key, required this.order, required this.child});
 
-  final Player player;
-  final int score;
-  final bool leading;
-  final ValueChanged<int> onChange;
+  final int order;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Card(
-      margin: EdgeInsets.zero,
-      color: leading ? colors.primaryContainer : null,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                player.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.headlineSmall,
-              ),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 130),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '$score',
-                  style: theme.textTheme.displayMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              tooltip: 'Trừ 1 cho ${player.name}',
-              icon: const Icon(Icons.remove),
-              onPressed: () => onChange(-1),
-            ),
-            IconButton(
-              tooltip: 'Cộng 1 cho ${player.name}',
-              icon: const Icon(Icons.add),
-              onPressed: () => onChange(1),
-            ),
-          ],
+    final delay = math.min(order, 6) * 0.08;
+    return TweenAnimationBuilder(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: motion(context, const Duration(milliseconds: 900)),
+      curve: Interval(delay, delay + 0.5, curve: spring),
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0, 1),
+        child: Transform.translate(
+          offset: Offset(0, 60 * (1 - t)),
+          child: child,
         ),
       ),
+      child: child,
     );
   }
 }
 
-/// Phản hồi của lệnh gần nhất, nút nói và ô gõ lệnh.
-class _CommandBar extends StatefulWidget {
-  const _CommandBar({required this.controller, required this.voice});
+class _MeasureHeight extends SingleChildRenderObjectWidget {
+  const _MeasureHeight({required this.onChanged, required super.child});
 
-  final GameController controller;
-  final VoiceController voice;
+  final ValueChanged<double> onChanged;
 
   @override
-  State<_CommandBar> createState() => _CommandBarState();
+  _RenderMeasureHeight createRenderObject(BuildContext context) =>
+      _RenderMeasureHeight(onChanged);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasureHeight object) =>
+      object.onChanged = onChanged;
 }
 
-class _CommandBarState extends State<_CommandBar> {
-  final _input = TextEditingController();
-  final _focus = FocusNode();
-  late final AppLifecycleListener _lifecycle;
+class _RenderMeasureHeight extends RenderProxyBox {
+  _RenderMeasureHeight(this.onChanged);
+
+  ValueChanged<double> onChanged;
+  double? _reported;
 
   @override
-  void initState() {
-    super.initState();
-    _lifecycle = AppLifecycleListener(onHide: widget.voice.onAppHidden);
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    _input.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final text = _input.text;
-    if (text.trim().isEmpty) return;
-    _input.clear();
-    _focus.requestFocus();
-    widget.controller.runCommand(text);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = widget.controller;
-    final voice = widget.voice;
-    // Khi đang nghe chỉ giữ lại câu hỏi đang chờ trả lời.
-    final message =
-        voice.status == VoiceStatus.idle || controller.pending != null
-        ? controller.message
-        : null;
-    final note = voice.note;
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            if (note != null)
-              Text(
-                note,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            if (message != null)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  message,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            if (controller.pending != null)
-              Row(
-                spacing: 8,
-                children: [
-                  FilledButton(
-                    onPressed: controller.confirmPending,
-                    child: const Text('Đúng, ghi điểm'),
-                  ),
-                  TextButton(
-                    onPressed: controller.rejectPending,
-                    child: const Text('Không phải'),
-                  ),
-                ],
-              ),
-            // Đang gõ thì nhường chỗ cho bảng điểm.
-            if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
-              _HandsFreeSwitch(voice: voice),
-              _MicButton(voice: voice),
-            ],
-            TextField(
-              controller: _input,
-              focusNode: _focus,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                border: const OutlineInputBorder(),
-                labelText: 'Gõ lệnh',
-                hintText: 'Linh cộng năm, Nam trừ hai',
-                suffixIcon: IconButton(
-                  tooltip: 'Gửi lệnh',
-                  icon: const Icon(Icons.send),
-                  onPressed: _submit,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HandsFreeSwitch extends StatelessWidget {
-  const _HandsFreeSwitch({required this.voice});
-
-  final VoiceController voice;
-
-  @override
-  Widget build(BuildContext context) => SwitchListTile(
-    contentPadding: EdgeInsets.zero,
-    dense: true,
-    title: const Text('Nghe suốt ván'),
-    subtitle: const Text('Ví dụ: "$wakePhrase, Linh cộng năm"'),
-    value: voice.handsFree,
-    onChanged: voice.handsFree || voice.status == VoiceStatus.idle
-        ? (on) => on ? voice.startHandsFree() : voice.stopHandsFree()
-        : null,
-  );
-}
-
-class _MicButton extends StatelessWidget {
-  const _MicButton({required this.voice});
-
-  final VoiceController voice;
-
-  @override
-  Widget build(BuildContext context) {
-    final (icon, label) = switch (voice.status) {
-      VoiceStatus.idle when voice.handsFree => (Icons.mic, 'Nói không cần gọi'),
-      VoiceStatus.idle => (Icons.mic, 'Bấm để nói'),
-      VoiceStatus.listening when voice.handsFree => (
-        Icons.hearing,
-        'Đang chờ lệnh',
-      ),
-      VoiceStatus.listening => (Icons.stop, 'Đang nghe, bấm khi nói xong'),
-      VoiceStatus.recognizing => (Icons.hourglass_empty, 'Đang xử lý'),
-    };
-    final colors = Theme.of(context).colorScheme;
-    return FilledButton.icon(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(64),
-        backgroundColor: voice.status == VoiceStatus.listening
-            ? colors.error
-            : null,
-        foregroundColor: voice.status == VoiceStatus.listening
-            ? colors.onError
-            : null,
-      ),
-      onPressed: voice.status == VoiceStatus.recognizing ? null : voice.toggle,
-      icon: Icon(icon),
-      label: Text(label),
-    );
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _reported) return;
+    _reported = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached) onChanged(height);
+    });
   }
 }

@@ -4,6 +4,8 @@ import 'command/command_parser.dart';
 import 'data/score_store.dart';
 import 'domain/models.dart';
 
+enum MessageTone { done, question, problem }
+
 /// Nối câu lệnh, kho lưu và màn hình. Lệnh gõ và lệnh nói đều đi qua
 /// [runCommand]; kết quả nằm trong [message].
 class GameController extends ChangeNotifier {
@@ -18,6 +20,13 @@ class GameController extends ChangeNotifier {
   String? _message;
   String? get message => _message;
 
+  MessageTone _tone = MessageTone.done;
+  MessageTone get tone => _tone;
+
+  /// Tăng sau mỗi phản hồi, để nhận ra hai phản hồi giống hệt nhau.
+  int _messageCount = 0;
+  int get messageCount => _messageCount;
+
   /// Lệnh phải đoán, đang chờ người chơi xác nhận.
   ScoreCommand? _pending;
   ScoreCommand? get pending => _pending;
@@ -31,6 +40,8 @@ class GameController extends ChangeNotifier {
         _pending = command;
         _pendingText = text;
         _message = 'Ý bạn là ${command.changes.join(', ')}?';
+        _tone = MessageTone.question;
+        _messageCount++;
         notifyListeners();
       case ScoreCommand(:final changes):
         await addScores(changes, sourceText: text);
@@ -42,14 +53,14 @@ class GameController extends ChangeNotifier {
         _show(_totals(_state.players));
       case AnswerCommand(:final accept):
         if (_pending == null) {
-          _show('Không có gì đang chờ xác nhận.');
+          _show('Không có gì đang chờ xác nhận.', MessageTone.problem);
         } else if (accept) {
           await confirmPending();
         } else {
           rejectPending();
         }
       case UnclearCommand(:final message):
-        _show(message);
+        _show(message, MessageTone.problem);
     }
   }
 
@@ -129,10 +140,12 @@ class GameController extends ChangeNotifier {
     _show(message?.call());
   }
 
-  void _show(String? message) {
+  void _show(String? message, [MessageTone tone = MessageTone.done]) {
     _pending = null;
     _pendingText = null;
     _message = message;
+    _tone = tone;
+    if (message != null) _messageCount++;
     notifyListeners();
   }
 }

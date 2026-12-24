@@ -1,33 +1,38 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../domain/models.dart';
 import '../game_controller.dart';
+import 'style.dart';
+import 'widgets/glass_sheet.dart';
+import 'widgets/pressable.dart';
+import 'widgets/shake.dart';
 
 Future<void> showPlayersSheet(
   BuildContext context,
   GameController controller,
-) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (_) => _PlayersSheet(controller: controller),
+) => showGlassSheet<void>(
+  context,
+  title: 'Người chơi',
+  child: PlayerEditor(controller: controller),
 );
 
-class _PlayersSheet extends StatefulWidget {
-  const _PlayersSheet({required this.controller});
+/// Ô nhập tên và danh sách người chơi, dùng trong tấm trượt và lúc mới cài app.
+class PlayerEditor extends StatefulWidget {
+  const PlayerEditor({super.key, required this.controller});
 
   final GameController controller;
 
   @override
-  State<_PlayersSheet> createState() => _PlayersSheetState();
+  State<PlayerEditor> createState() => _PlayerEditorState();
 }
 
-class _PlayersSheetState extends State<_PlayersSheet> {
+class _PlayerEditorState extends State<PlayerEditor> {
   final _name = TextEditingController();
   final _focus = FocusNode();
   Player? _editing;
   String? _error;
+  int _errorCount = 0;
 
   @override
   void dispose() {
@@ -47,12 +52,18 @@ class _PlayersSheetState extends State<_PlayersSheet> {
       if (error == null) {
         _name.clear();
         _editing = null;
+      } else {
+        _errorCount++;
       }
     });
+    error == null
+        ? HapticFeedback.successNotification()
+        : HapticFeedback.errorNotification();
     _focus.requestFocus();
   }
 
   void _edit(Player player) {
+    HapticFeedback.selectionClick();
     setState(() {
       _editing = player;
       _error = null;
@@ -61,70 +72,297 @@ class _PlayersSheetState extends State<_PlayersSheet> {
     _focus.requestFocus();
   }
 
+  void _cancelEdit() => setState(() {
+    _editing = null;
+    _error = null;
+    _name.clear();
+  });
+
   Future<void> _remove(Player player) async {
     await widget.controller.removePlayer(player);
-    if (!mounted || _editing?.id != player.id) return;
-    setState(() {
-      _editing = null;
-      _name.clear();
-    });
+    if (mounted && _editing?.id == player.id) _cancelEdit();
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      16,
-      0,
-      16,
-      16 + MediaQuery.viewInsetsOf(context).bottom,
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      final players = widget.controller.state.players;
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _nameField(context, autofocus: players.isEmpty),
+          const SizedBox(height: 14),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  for (final (index, player) in players.indexed)
+                    _PlayerRow(
+                      key: ValueKey(player.id),
+                      player: player,
+                      color: playerColor(index),
+                      editing: _editing?.id == player.id,
+                      onEdit: () => _edit(player),
+                      onRemove: () => _remove(player),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _nameField(BuildContext context, {required bool autofocus}) {
+    final editing = _editing;
+    final error = _error;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TextField(
-          controller: _name,
-          focusNode: _focus,
-          autofocus: true,
-          maxLength: 30,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _save(),
-          decoration: InputDecoration(
-            border: const OutlineInputBorder(),
-            labelText: _editing == null
+        Shake(
+          trigger: _errorCount == 0 ? null : _errorCount,
+          child: Semantics(
+            label: editing == null
                 ? 'Tên người chơi mới'
-                : 'Đổi tên ${_editing!.name}',
-            errorText: _error,
-            suffixIcon: IconButton(
-              tooltip: _editing == null ? 'Thêm' : 'Lưu tên',
-              icon: Icon(_editing == null ? Icons.person_add : Icons.check),
-              onPressed: _save,
+                : 'Đổi tên ${editing.name}',
+            child: CupertinoTextField(
+              controller: _name,
+              focusNode: _focus,
+              autofocus: autofocus,
+              maxLength: 30,
+              placeholder: editing == null
+                  ? 'Tên người chơi mới'
+                  : 'Đổi tên ${editing.name}',
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+              onSubmitted: (_) => _save(),
+              style: context.body,
+              padding: const EdgeInsets.fromLTRB(20, 16, 4, 16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(27),
+                color: context.resolve(cardFill),
+                border: Border.all(
+                  width: 1.5,
+                  color: error == null
+                      ? const Color(0x00000000)
+                      : context.resolve(loss),
+                ),
+              ),
+              suffix: Row(
+                children: [
+                  if (editing != null)
+                    CircleButton(
+                      label: 'Thôi đổi tên',
+                      icon: CupertinoIcons.xmark,
+                      size: 40,
+                      iconSize: 18,
+                      onPressed: _cancelEdit,
+                    ),
+                  CircleButton(
+                    label: editing == null ? 'Thêm' : 'Lưu tên',
+                    icon: editing == null
+                        ? CupertinoIcons.add
+                        : CupertinoIcons.checkmark,
+                    size: 40,
+                    background: accent,
+                    foreground: CupertinoColors.systemBackground,
+                    onPressed: _save,
+                  ),
+                  const SizedBox(width: 5),
+                ],
+              ),
             ),
           ),
         ),
-        Flexible(
-          child: ListenableBuilder(
-            listenable: widget.controller,
-            builder: (context, _) => ListView(
-              shrinkWrap: true,
-              children: [
-                for (final player in widget.controller.state.players)
-                  ListTile(
-                    key: ValueKey(player.id),
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(player.name),
-                    onTap: () => _edit(player),
-                    trailing: IconButton(
-                      tooltip: 'Xoá ${player.name}',
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () => _remove(player),
+        AnimatedSize(
+          duration: motion(context, quick),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topLeft,
+          child: error == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      error,
+                      style: context.footnote.copyWith(
+                        color: context.resolve(loss),
+                      ),
                     ),
                   ),
-              ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Bung ra khi vừa thêm; xoá bằng nút hoặc vuốt sang trái.
+class _PlayerRow extends StatefulWidget {
+  const _PlayerRow({
+    super.key,
+    required this.player,
+    required this.color,
+    required this.editing,
+    required this.onEdit,
+    required this.onRemove,
+  });
+
+  final Player player;
+  final PlayerColor color;
+  final bool editing;
+  final VoidCallback onEdit;
+  final VoidCallback onRemove;
+
+  @override
+  State<_PlayerRow> createState() => _PlayerRowState();
+}
+
+class _PlayerRowState extends State<_PlayerRow>
+    with SingleTickerProviderStateMixin {
+  late final _presence = AnimationController(vsync: this);
+  late final _size = CurvedAnimation(
+    parent: _presence,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _presence.duration = motion(context, const Duration(milliseconds: 260));
+    if (_presence.isDismissed) _presence.forward();
+  }
+
+  @override
+  void dispose() {
+    _size.dispose();
+    _presence.dispose();
+    super.dispose();
+  }
+
+  Future<void> _remove() async {
+    await _presence.reverse();
+    if (mounted) widget.onRemove();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = widget.player.name;
+    return SizeTransition(
+      sizeFactor: _size,
+      child: FadeTransition(
+        opacity: _size,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Dismissible(
+            key: ValueKey(widget.player.id),
+            direction: DismissDirection.endToStart,
+            onDismissed: (_) => widget.onRemove(),
+            background: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: rounded(24),
+                color: context.resolve(CupertinoColors.systemRed),
+              ),
+              child: const Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: EdgeInsets.only(right: 20),
+                  child: Icon(
+                    CupertinoIcons.delete_solid,
+                    color: CupertinoColors.white,
+                  ),
+                ),
+              ),
+            ),
+            child: AnimatedContainer(
+              duration: motion(context, quick),
+              padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: BorderSide(
+                    width: 1.5,
+                    color: widget.editing
+                        ? context.resolve(accent)
+                        : const Color(0x00000000),
+                  ),
+                ),
+                color: context.resolve(cardFill),
+              ),
+              child: Row(
+                spacing: 12,
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: 'Đổi tên $name',
+                      excludeSemantics: true,
+                      onTap: widget.onEdit,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: widget.onEdit,
+                        child: Row(
+                          spacing: 12,
+                          children: [
+                            _Initial(name: name, color: widget.color),
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.body,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  CircleButton(
+                    label: 'Xoá $name',
+                    icon: CupertinoIcons.minus,
+                    size: 34,
+                    iconSize: 17,
+                    foreground: loss,
+                    onPressed: _remove,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _Initial extends StatelessWidget {
+  const _Initial({required this.name, required this.color});
+
+  final String name;
+  final PlayerColor color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 40,
+    height: 40,
+    alignment: Alignment.center,
+    decoration: ShapeDecoration(shape: rounded(14), gradient: color.gradient),
+    child: Text(
+      name.characters.first.toUpperCase(),
+      textScaler: TextScaler.noScaling,
+      style: context.headline.copyWith(
+        fontSize: 19,
+        fontWeight: FontWeight.w800,
+        color: CupertinoColors.white,
+      ),
     ),
   );
 }

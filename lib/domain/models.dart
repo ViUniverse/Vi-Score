@@ -54,6 +54,9 @@ class GameState {
   final Map<String, int> scores;
   final bool canUndo;
 
+  /// Chưa có người chơi và chưa ghi gì: app vừa được cài.
+  bool get isFresh => gameNumber == 1 && players.isEmpty && !canUndo;
+
   int scoreOf(Player player) => scores[player.id] ?? 0;
 }
 

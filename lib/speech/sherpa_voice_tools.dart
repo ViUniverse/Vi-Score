@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:math';
@@ -92,7 +93,38 @@ const _frame = 512;
 class _SileroSplitter implements SpeechSplitter {
   _SileroSplitter(this._detector);
 
+  /// Bộ phát hiện báo có tiếng nói hơi trễ, nên giữ thêm một đoạn trước đó.
+  static const _preRoll = speechSampleRate ~/ 2;
+
   final VoiceActivityDetector _detector;
+  final _recent = Queue<Float32List>();
+  int _recentLength = 0;
+
+  @override
+  Float32List? get current {
+    if (!_detector.isDetected()) return null;
+    final speech = Float32List(_recentLength);
+    var offset = 0;
+    for (final part in _recent) {
+      speech.setAll(offset, part);
+      offset += part.length;
+    }
+    return speech;
+  }
+
+  void _remember(Float32List samples) {
+    _recent.add(samples);
+    _recentLength += samples.length;
+    if (_detector.isDetected()) return;
+    while (_recentLength - _recent.first.length >= _preRoll) {
+      _recentLength -= _recent.removeFirst().length;
+    }
+  }
+
+  void _forget() {
+    _recent.clear();
+    _recentLength = 0;
+  }
 
   @override
   List<Float32List> add(Float32List samples) {
@@ -101,6 +133,7 @@ class _SileroSplitter implements SpeechSplitter {
       final end = min(start + _frame, samples.length);
       _detector.acceptWaveform(Float32List.sublistView(samples, start, end));
     }
+    _remember(samples);
     return _take();
   }
 
@@ -109,6 +142,7 @@ class _SileroSplitter implements SpeechSplitter {
     _detector.flush();
     final speech = _take();
     _detector.reset();
+    _forget();
     return speech;
   }
 
@@ -125,6 +159,7 @@ class _SileroSplitter implements SpeechSplitter {
   void reset() {
     _detector.reset();
     _detector.clear();
+    _forget();
   }
 
   @override

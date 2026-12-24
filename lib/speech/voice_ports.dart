@@ -38,6 +38,9 @@ abstract interface class SpeechSplitter {
   /// Nạp thêm âm thanh, trả về các câu vừa nói xong.
   List<Float32List> add(Float32List samples);
 
+  /// Phần đã nghe của câu đang nói dở, null nếu không ai đang nói.
+  Float32List? get current;
+
   /// Trả về cả câu đang nói dở rồi bắt đầu lại từ đầu.
   List<Float32List> flush();
   void reset();

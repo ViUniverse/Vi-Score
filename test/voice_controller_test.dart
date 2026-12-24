@@ -72,9 +72,14 @@ class _FakeTranscriber implements Transcriber {
   void dispose() => disposed = true;
 }
 
+/// Câu đang nói dở mà bộ cắt câu giả trả về.
+Float32List? _speaking;
+
 class _FakeSplitter implements SpeechSplitter {
   @override
   List<Float32List> add(Float32List samples) => [samples];
+  @override
+  Float32List? get current => _speaking;
   @override
   List<Float32List> flush() => [];
   @override
@@ -148,6 +153,7 @@ void main() {
 
   setUp(() async {
     _said.clear();
+    _speaking = null;
     store = await ScoreStore.open(
       factory: databaseFactoryFfiNoIsolate,
       path: inMemoryDatabasePath,
@@ -170,6 +176,7 @@ void main() {
       onCalled: () => called++,
       window: const Duration(milliseconds: 80),
       echoTail: Duration.zero,
+      liveInterval: const Duration(milliseconds: 5),
       loadTools: () async => _FakeTools(),
       loadTranscriber: (names) async {
         if (loadError case final error?) throw error;
@@ -213,6 +220,21 @@ void main() {
       await voice.toggle();
       await turn;
       expect(score(), 5);
+    });
+
+    test('hiện chữ trong lúc nói, đủ lệnh thì tự kết thúc', () async {
+      final turn = press('linh cộng năm');
+      await settle();
+      expect(voice.status, VoiceStatus.listening);
+      expect(voice.heard, 'linh cộng năm');
+      expect(score(), 0, reason: 'chữ tạm thì chưa ghi');
+
+      microphone.audio.add(Uint8List(speechSampleRate * 3));
+      await settle();
+      expect(voice.status, VoiceStatus.idle);
+      await turn;
+      expect(score(), 5);
+      expect(voice.heard, isEmpty);
     });
 
     test('huỷ thì không ghi gì', () async {
@@ -288,6 +310,39 @@ void main() {
       await say('đánh đi bảng điểm ơi linh cộng năm');
       expect(score(), 5);
       expect(speaker.spoken, ['Linh +5 (tổng 5)']);
+    });
+
+    Float32List speaking(String text) => pcm16ToFloat(_utterance(text));
+
+    test('nhận ra lời gọi khi câu chưa nói xong', () async {
+      _speaking = speaking('hôm nay ăn gì');
+      await settle();
+      expect(voice.status, VoiceStatus.idle);
+      expect(voice.heard, isEmpty, reason: 'không hiện chuyện riêng');
+
+      _speaking = null;
+      await settle();
+      _speaking = speaking('bảng điểm ơi linh cộng');
+      await settle();
+      expect(called, 1);
+      expect(voice.status, VoiceStatus.listening);
+      expect(voice.heard, 'linh cộng');
+
+      _speaking = null;
+      await say('bảng điểm ơi linh cộng năm');
+      expect(called, 1);
+      expect(score(), 5);
+      expect(voice.status, VoiceStatus.idle);
+    });
+
+    test('câu đầy đủ hoá ra không có lời gọi thì không ghi', () async {
+      _speaking = speaking('bảng điểm ơi');
+      await settle();
+      expect(voice.status, VoiceStatus.listening);
+      _speaking = null;
+      await say('linh cộng năm');
+      expect(score(), 0);
+      expect(voice.status, VoiceStatus.idle);
     });
 
     test('gọi trước, nói lệnh sau, hết hạn thì thôi', () async {
