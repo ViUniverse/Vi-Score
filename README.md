@@ -33,12 +33,17 @@ Một lần bấm huỷ cả câu vừa nói, dù câu đó đổi điểm của
 |---|---|
 | "Linh cộng năm" | Cộng 5 điểm cho Linh |
 | "Linh cộng mười, Nam trừ hai" | Đổi điểm nhiều người trong một câu |
+| "Cộng cho tôi năm điểm" | Cộng cho bạn. Lần đầu app hỏi "tôi" là ai rồi nhớ |
+| "Cả bàn trừ hai", "Nam và Hùng cộng năm" | Đổi điểm cả nhóm một lần |
+| "Nam cộng sáu, còn lại trừ hai" | Những người chưa nhắc tên đều bị trừ 2 |
+| "Hùng trả Nam năm điểm" | Trừ Hùng 5, cộng Nam 5 |
+| "Nhầm, Nam cộng sáu" | Huỷ câu vừa ghi rồi ghi câu mới |
 | "Tổng điểm" | Đọc điểm của mọi người |
 | "Hoàn tác" | Huỷ câu lệnh gần nhất |
 | "Ván mới" | Đưa điểm về 0, bắt đầu ván sau |
 | "Đúng" hoặc "Không phải" | Trả lời khi app hỏi lại |
 
-Nghe chưa chắc tên hoặc số thì app hỏi lại trước khi ghi. Câu có phần không hiểu thì app không ghi phần nào.
+Nghe chưa chắc tên hoặc số thì app hỏi lại trước khi ghi. Ví dụ nghe thành "vùng cộng chín" thì app hỏi "Hùng +9?". Bạn trả lời "đúng" ba lần thì lần sau app ghi luôn. Câu có phần không hiểu thì app không ghi phần nào.
 
 ## Màn hình
 
@@ -83,7 +88,7 @@ flowchart TD
   wake -- Có --> owner{Đúng giọng<br/>chủ máy?}
   wake -- Không --> skip([Bỏ qua])
   owner -- Không --> skip
-  owner -- Có --> parse[Tách tên và số]
+  owner -- Có --> parse[Tách tên và số,<br/>đoán tên theo âm]
   parse -- Rõ --> score([Ghi điểm và đọc lại])
   parse -- Chưa chắc --> ask([Hỏi lại])
 ```

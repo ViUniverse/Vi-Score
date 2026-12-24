@@ -237,7 +237,7 @@ class VoiceController extends ChangeNotifier {
           return;
         }
       }
-      await game.runCommand(text);
+      await game.runCommand(text, ownVoice: _settings.filtersVoice);
       _set(VoiceStatus.idle, text.isEmpty ? null : 'Nghe được: "$text"');
       final message = game.message;
       if (message != null) unawaited(speaker.speak(message));
@@ -313,7 +313,7 @@ class VoiceController extends ChangeNotifier {
       if (transcript.text != _heard) {
         since = length;
         _setHeard(isHesitation(transcript.text) ? '' : transcript.text);
-      } else if (length - since >= _settled && _isUnderstood(_heard)) {
+      } else if (length - since >= _settled && game.understands(_heard)) {
         _endRecording();
       }
     };
@@ -490,7 +490,11 @@ class VoiceController extends ChangeNotifier {
       final transcript = await _transcribe(speech);
       final wake = findWakePhrase(transcript);
       if (wake == null && !expected) return;
-      if (wake != null && !wake.certain && !_isUnderstood(wake.command)) return;
+      if (wake != null &&
+          !wake.certain &&
+          !game.understandsClearly(wake.command)) {
+        return;
+      }
 
       final command = wake?.command ?? transcript.text;
       if (wake == null && isHesitation(command)) return;
@@ -512,18 +516,15 @@ class VoiceController extends ChangeNotifier {
       }
       _closeWindow();
       _set(VoiceStatus.recognizing, null);
-      await game.runCommand(command);
+      await game.runCommand(command, ownVoice: _settings.filtersVoice);
       _set(VoiceStatus.idle, 'Nghe được: "$command"');
       await _speakMuted(game.message);
-      if (_handsFree && game.pending != null) _openWindow();
+      if (_handsFree && game.awaitsReply) _openWindow();
     } catch (e, stack) {
       debugPrint('Lỗi khi nghe suốt ván: $e\n$stack');
       _set(VoiceStatus.idle, 'Không nghe được câu vừa rồi, nói lại nhé.');
     }
   }
-
-  bool _isUnderstood(String command) =>
-      parseCommand(command, game.state.players) is! UnclearCommand;
 
   /// Tắt tai trong lúc app nói, nếu không nó sẽ nghe thấy chính mình.
   Future<void> _speakMuted(String? message) async {

@@ -78,7 +78,7 @@ class _CommandDockState extends State<CommandDock> {
   void _startHandsFree() {
     setState(() {
       _staleNote = widget.voice.note;
-      if (widget.controller.pending == null) {
+      if (!_asking) {
         _hiddenMessage = widget.controller.messageCount;
       }
     });
@@ -167,7 +167,9 @@ class _CommandDockState extends State<CommandDock> {
                           ],
                         ),
                         if (controller.pending != null)
-                          _Confirm(controller: controller),
+                          _Confirm(controller: controller)
+                        else if (controller.isAskingMe)
+                          _WhoAmI(controller: controller),
                       ],
                     ),
                   ),
@@ -191,9 +193,12 @@ class _CommandDockState extends State<CommandDock> {
     );
   }
 
+  bool get _asking =>
+      widget.controller.pending != null || widget.controller.isAskingMe;
+
   bool get _canUndo =>
       widget.controller.state.canUndo &&
-      widget.controller.pending == null &&
+      !_asking &&
       widget.voice.status == VoiceStatus.idle;
 
   Widget _voiceRow(BuildContext context) {
@@ -431,7 +436,7 @@ class _Reply extends StatelessWidget {
 
   (IconData?, Color, String) _content() {
     // Đang nghe thì chỉ giữ lại câu hỏi đang chờ trả lời.
-    if (controller.pending == null) {
+    if (controller.pending == null && !controller.isAskingMe) {
       switch (voice.status) {
         case VoiceStatus.listening:
           final heard = voice.heard;
@@ -561,10 +566,39 @@ class _Confirm extends StatelessWidget {
       ),
       Expanded(
         child: PillButton(
-          text: 'Đúng, ghi điểm',
+          text: 'Đúng rồi',
           onPressed: controller.confirmPending,
         ),
       ),
     ],
+  );
+}
+
+/// Chọn "tôi" là người chơi nào; lần sau app tự nhớ.
+class _WhoAmI extends StatelessWidget {
+  const _WhoAmI({required this.controller});
+
+  final GameController controller;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final player in controller.state.players)
+          PillButton(
+            text: player.name,
+            onPressed: () => controller.chooseMe(player),
+          ),
+        PillButton(
+          text: 'Bỏ qua',
+          filled: false,
+          onPressed: controller.dismissQuestion,
+        ),
+      ],
+    ),
   );
 }

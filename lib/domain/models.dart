@@ -33,6 +33,9 @@ class ScoreChange {
   String toString() => '${player.name} ${formatDelta(delta)}';
 }
 
+/// Chữ nghe nhầm → id người chơi → số lần đã được xác nhận.
+typedef Nicknames = Map<String, Map<String, int>>;
+
 /// Trạng thái của ván đang chơi, tính ra từ nhật ký sự kiện.
 class GameState {
   const GameState({
@@ -40,6 +43,8 @@ class GameState {
     required this.players,
     required this.scores,
     required this.canUndo,
+    this.me,
+    this.nicknames = const {},
   });
 
   static const empty = GameState(
@@ -53,6 +58,10 @@ class GameState {
   final List<Player> players;
   final Map<String, int> scores;
   final bool canUndo;
+
+  /// Người chơi tự xưng "tôi", null nếu chưa biết.
+  final Player? me;
+  final Nicknames nicknames;
 
   /// Chưa có người chơi và chưa ghi gì: app vừa được cài.
   bool get isFresh => gameNumber == 1 && players.isEmpty && !canUndo;

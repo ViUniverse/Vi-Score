@@ -115,9 +115,31 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await settle(tester);
     expect(score(0), 0);
-    await tester.tap(button('Đúng, ghi điểm'));
+    await tester.tap(button('Đúng rồi'));
     await settle(tester);
     expect(score(0), 5);
+  });
+
+  testWidgets('hỏi "tôi" là ai, đổi lại được trong Người chơi', (tester) async {
+    await open(tester, ['Linh', 'Nam']);
+    await tester.tap(button('Gõ lệnh'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(CupertinoTextField), 'tôi cộng năm');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await settle(tester);
+    expect(find.textContaining('là ai?', findRichText: true), findsWidgets);
+    await tester.tap(button('Nam').last);
+    await settle(tester);
+    expect(score(1), 5);
+
+    await tester.tap(button('Người chơi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tôi'), findsOneWidget);
+    await tester.tap(button('Đổi tên Linh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CupertinoSwitch));
+    await settle(tester);
+    expect(game.state.me?.name, 'Linh');
   });
 
   testWidgets('mới cài thì qua phần chào rồi tới bảng điểm', (tester) async {

@@ -366,6 +366,24 @@ void main() {
       expect(score(), 5);
     });
 
+    test('thiếu số thì chờ nói nốt, không cần gọi lại', () async {
+      await say('bảng điểm ơi linh cộng');
+      expect(voice.status, VoiceStatus.listening);
+      await say('bảy');
+      expect(score(), 7);
+    });
+
+    test('"tôi" chắc chắn là chủ máy khi app chỉ nghe giọng chủ', () async {
+      await game.chooseMe(game.state.players.first);
+      await say('bảng điểm ơi cộng cho tôi năm điểm');
+      expect(score(), 0);
+      expect(game.pending, isNotNull);
+      await say('không phải');
+      await learnOwner();
+      await say('bảng điểm ơi cộng cho tôi năm điểm');
+      expect(score(), 5);
+    });
+
     test('bỏ qua giọng lạ, kể cả lúc đang chờ lệnh', () async {
       await learnOwner();
       await say('bảng điểm ơi linh cộng năm', owner: false);

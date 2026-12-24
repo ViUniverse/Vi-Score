@@ -92,6 +92,14 @@ class _PlayerEditorState extends State<PlayerEditor> {
         mainAxisSize: MainAxisSize.min,
         children: [
           _nameField(context, autofocus: players.isEmpty),
+          AnimatedSize(
+            duration: motion(context, quick),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _editing == null
+                ? const SizedBox(width: double.infinity)
+                : _meSwitch(context, _editing!),
+          ),
           const SizedBox(height: 14),
           Flexible(
             child: SingleChildScrollView(
@@ -102,6 +110,7 @@ class _PlayerEditorState extends State<PlayerEditor> {
                       key: ValueKey(player.id),
                       player: player,
                       color: playerColor(index),
+                      isMe: widget.controller.state.me?.id == player.id,
                       editing: _editing?.id == player.id,
                       onEdit: () => _edit(player),
                       onRemove: () => _remove(player),
@@ -113,6 +122,35 @@ class _PlayerEditorState extends State<PlayerEditor> {
         ],
       );
     },
+  );
+
+  Widget _meSwitch(BuildContext context, Player player) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 12, 6, 0),
+    child: MergeSemantics(
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Đây là tôi', style: context.body),
+                Text(
+                  'Nói “cộng cho tôi năm điểm” là cộng cho người này.',
+                  style: context.footnote,
+                ),
+              ],
+            ),
+          ),
+          CupertinoSwitch(
+            value: widget.controller.state.me?.id == player.id,
+            activeTrackColor: context.resolve(accent),
+            onChanged: (value) =>
+                widget.controller.chooseMe(value ? player : null),
+          ),
+        ],
+      ),
+    ),
   );
 
   Widget _nameField(BuildContext context, {required bool autofocus}) {
@@ -209,6 +247,7 @@ class _PlayerRow extends StatefulWidget {
     super.key,
     required this.player,
     required this.color,
+    required this.isMe,
     required this.editing,
     required this.onEdit,
     required this.onRemove,
@@ -216,6 +255,7 @@ class _PlayerRow extends StatefulWidget {
 
   final Player player;
   final PlayerColor color;
+  final bool isMe;
   final bool editing;
   final VoidCallback onEdit;
   final VoidCallback onRemove;
@@ -302,7 +342,9 @@ class _PlayerRowState extends State<_PlayerRow>
                   Expanded(
                     child: Semantics(
                       button: true,
-                      label: 'Đổi tên $name',
+                      label: widget.isMe
+                          ? 'Đổi tên $name, là bạn'
+                          : 'Đổi tên $name',
                       excludeSemantics: true,
                       onTap: widget.onEdit,
                       child: GestureDetector(
@@ -320,6 +362,14 @@ class _PlayerRowState extends State<_PlayerRow>
                                 style: context.body,
                               ),
                             ),
+                            if (widget.isMe)
+                              Text(
+                                'Tôi',
+                                style: context.footnote.copyWith(
+                                  color: context.resolve(accent),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                           ],
                         ),
                       ),
