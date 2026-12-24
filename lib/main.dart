@@ -64,18 +64,58 @@ class _Home extends StatefulWidget {
   State<_Home> createState() => _HomeState();
 }
 
-class _HomeState extends State<_Home> {
+class _HomeState extends State<_Home> with SingleTickerProviderStateMixin {
+  late final _change = AnimationController(vsync: this);
   late bool _welcoming = widget.controller.state.isFresh;
 
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: motion(context, const Duration(milliseconds: 500)),
-    child: _welcoming
-        ? OnboardingScreen(
-            controller: widget.controller,
-            voice: widget.voice,
-            onDone: () => setState(() => _welcoming = false),
-          )
-        : ScoreboardScreen(controller: widget.controller, voice: widget.voice),
-  );
+  void dispose() {
+    _change.dispose();
+    super.dispose();
+  }
+
+  // Phủ màu nền rồi mở ra. Làm mờ cả trang có kính thì Android chớp màn đen.
+  Future<void> _finishWelcome() async {
+    if (_change.isAnimating) return;
+    final duration = motion(context, const Duration(milliseconds: 220));
+    await _change.animateTo(1, duration: duration, curve: Curves.easeIn);
+    if (!mounted) return;
+    setState(() => _welcoming = false);
+    await _change.animateTo(0, duration: duration * 1.5, curve: Curves.easeOut);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final background = context.resolve(
+      CupertinoTheme.of(context).scaffoldBackgroundColor,
+    );
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: _welcoming
+              ? OnboardingScreen(
+                  controller: widget.controller,
+                  voice: widget.voice,
+                  onDone: _finishWelcome,
+                )
+              : ScoreboardScreen(
+                  controller: widget.controller,
+                  voice: widget.voice,
+                ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _change,
+              builder: (context, _) => _change.value == 0
+                  ? const SizedBox.shrink()
+                  : ColoredBox(
+                      color: background.withValues(alpha: _change.value),
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
