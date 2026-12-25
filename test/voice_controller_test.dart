@@ -191,9 +191,11 @@ void main() {
   int score() => game.state.scoreOf(game.state.players.first);
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 30));
-  Future<void> learnOwner() => voice.saveOwner([
-    Float32List.fromList([1, 0]),
-  ]);
+  Future<void> learnOwner() => voice.saveOwner(
+    OwnerVoice([
+      Float32List.fromList([1, 0]),
+    ]),
+  );
 
   Future<void> press(String text, {bool owner = true}) {
     microphone.next = _utterance(text, owner: owner);
@@ -287,10 +289,18 @@ void main() {
   });
 
   test('ghi câu mẫu', () async {
-    microphone.next = _utterance('bảng điểm ơi');
-    expect((await voice.captureSample()).embedding, [1, 0]);
+    microphone.next = _utterance('ghi điểm');
+    final capture = voice.captureSample();
+    await settle();
+    await voice.toggle();
+    final sample = await capture;
+    expect(sample.embedding, [1, 0]);
+    expect(sample.rooms, hasLength(2));
     microphone.next = Uint8List(100);
-    expect((await voice.captureSample()).error, startsWith('Câu ngắn'));
+    final short = voice.captureSample();
+    await settle();
+    await voice.toggle();
+    expect((await short).error, startsWith('Câu ngắn'));
     microphone.allowed = false;
     expect(
       (await voice.captureSample()).error,
@@ -307,7 +317,7 @@ void main() {
       expect(background.running, isTrue);
       await say('linh cộng năm');
       expect(score(), 0);
-      await say('đánh đi bảng điểm ơi linh cộng năm');
+      await say('đánh đi ghi điểm linh cộng năm');
       expect(score(), 5);
       expect(speaker.spoken, ['Linh +5 (tổng 5)']);
     });
@@ -322,21 +332,21 @@ void main() {
 
       _speaking = null;
       await settle();
-      _speaking = speaking('bảng điểm ơi linh cộng');
+      _speaking = speaking('ghi điểm linh cộng');
       await settle();
       expect(called, 1);
       expect(voice.status, VoiceStatus.listening);
       expect(voice.heard, 'linh cộng');
 
       _speaking = null;
-      await say('bảng điểm ơi linh cộng năm');
+      await say('ghi điểm linh cộng năm');
       expect(called, 1);
       expect(score(), 5);
       expect(voice.status, VoiceStatus.idle);
     });
 
     test('câu đầy đủ hoá ra không có lời gọi thì không ghi', () async {
-      _speaking = speaking('bảng điểm ơi');
+      _speaking = speaking('ghi điểm');
       await settle();
       expect(voice.status, VoiceStatus.listening);
       _speaking = null;
@@ -346,7 +356,7 @@ void main() {
     });
 
     test('gọi trước, nói lệnh sau, hết hạn thì thôi', () async {
-      await say('bảng điểm ơi');
+      await say('ghi điểm');
       expect(called, 1);
       expect(voice.status, VoiceStatus.listening);
       await say('linh cộng năm');
@@ -354,20 +364,20 @@ void main() {
       await say('linh cộng năm');
       expect(score(), 5);
 
-      await say('bảng điểm ơi');
+      await say('ghi điểm');
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(voice.status, VoiceStatus.idle);
     });
 
     test('hỏi lại thì trả lời không cần gọi', () async {
-      await say('bảng điểm ơi lin cộng năm');
+      await say('ghi điểm lin cộng năm');
       expect(game.pending, isNotNull);
       await say('đúng rồi');
       expect(score(), 5);
     });
 
     test('thiếu số thì chờ nói nốt, không cần gọi lại', () async {
-      await say('bảng điểm ơi linh cộng');
+      await say('ghi điểm linh cộng');
       expect(voice.status, VoiceStatus.listening);
       await say('bảy');
       expect(score(), 7);
@@ -375,42 +385,45 @@ void main() {
 
     test('"tôi" chắc chắn là chủ máy khi app chỉ nghe giọng chủ', () async {
       await game.chooseMe(game.state.players.first);
-      await say('bảng điểm ơi cộng cho tôi năm điểm');
+      await say('ghi điểm cộng cho tôi năm điểm');
       expect(score(), 0);
       expect(game.pending, isNotNull);
       await say('không phải');
       await learnOwner();
-      await say('bảng điểm ơi cộng cho tôi năm điểm');
+      await say('ghi điểm cộng cho tôi năm điểm');
       expect(score(), 5);
     });
 
     test('bỏ qua giọng lạ, kể cả lúc đang chờ lệnh', () async {
       await learnOwner();
-      await say('bảng điểm ơi linh cộng năm', owner: false);
+      await say('ghi điểm linh cộng năm', owner: false);
       expect(score(), 0);
       expect(speaker.spoken, isEmpty);
-      await say('bảng điểm ơi');
+      await say('ghi điểm');
       await say('linh cộng chín', owner: false);
       await say('linh cộng năm');
       expect(score(), 5);
     });
 
     test('câu thường nghe giống lời gọi thì im lặng', () async {
-      await say('bảng điểm ở đâu');
+      await say('ai ghi điểm đấy');
+      expect(called, 0);
       expect(speaker.spoken, isEmpty);
-      await say('bảng điểm ở linh cộng năm');
+      await say('đánh dv điểm linh cộng năm');
       expect(score(), 5);
+      await say('ghi điểm cho linh năm điểm');
+      expect(score(), 10);
     });
 
     test('không nghe chính tiếng mình', () async {
       speaker.hold = Completer();
-      await say('bảng điểm ơi linh cộng năm');
-      await say('bảng điểm ơi linh cộng năm');
+      await say('ghi điểm linh cộng năm');
+      await say('ghi điểm linh cộng năm');
       expect(score(), 5);
       speaker.hold!.complete();
       speaker.hold = null;
       await settle();
-      await say('bảng điểm ơi linh cộng năm');
+      await say('ghi điểm linh cộng năm');
       expect(score(), 10);
     });
 
@@ -450,17 +463,21 @@ void main() {
   });
 
   group('lời gọi', () {
-    String? command(String text) => findWakePhrase(
+    WakeMatch? find(String text) => findWakePhrase(
       Transcript([for (final w in text.split(' ')) SpokenWord(w, 0)]),
-    )?.command;
+    );
+    String? command(String text) => find(text)?.command;
+    bool certain(String text) => find(text)!.certain;
 
     test('nhận và không nhận', () {
-      expect(command('bảng điểm ơi linh cộng năm'), 'linh cộng năm');
-      expect(command('bản điểm ơi hoàn tác'), 'hoàn tác');
-      expect(command('bảng điểm ơi'), '');
-      expect(command('bảng điểm đâu rồi'), isNull);
-      expect(command('trời ơi'), isNull);
-      expect(command('bảng điểm'), isNull);
+      expect(command('ghi điểm linh cộng năm'), 'linh cộng năm');
+      expect(command('ghi điểm'), '');
+      expect(command('đánh dv điểm linh cộng năm'), 'linh cộng năm');
+      expect(command('tổng điểm'), isNull);
+      expect(command('ghi cho nam năm điểm'), isNull);
+      expect(certain('ờ ghi điểm'), isTrue);
+      expect(certain('ai ghi điểm đấy'), isFalse);
+      expect(certain('di điểm đi'), isFalse);
     });
   });
 
@@ -476,8 +493,9 @@ void main() {
   test('câu ngắn đòi độ giống thấp hơn', () {
     double at(double seconds, [Strictness s = Strictness.normal]) =>
         requiredSimilarity((seconds * speechSampleRate).round(), s);
-    expect(at(0.3), lessThan(at(1)));
-    expect(at(1), lessThan(at(2)));
+    expect(at(0.3), at(1));
+    expect(at(1), lessThan(at(1.5)));
+    expect(at(1.5), lessThan(at(2)));
     expect(at(2), at(5));
     expect(at(2, Strictness.easy), lessThan(at(2)));
     expect(at(2, Strictness.strict), greaterThan(at(2)));
@@ -491,9 +509,16 @@ void main() {
     expect((await store.load()).owner, isNull);
     await store.save(
       VoiceSettings(
-        owner: OwnerVoice([
-          Float32List.fromList([3, 4]),
-        ]),
+        owner: OwnerVoice(
+          [
+            Float32List.fromList([3, 4]),
+          ],
+          rooms: [
+            [
+              Float32List.fromList([4, -3]),
+            ],
+          ],
+        ),
         ownerOnly: true,
         strictness: Strictness.strict,
       ),
@@ -505,6 +530,19 @@ void main() {
       loaded.owner!.similarity(Float32List.fromList([6, 8])),
       closeTo(1, 1e-6),
     );
+    // Khớp với cảnh nghe từ xa cũng được tính.
+    expect(
+      loaded.owner!.similarity(Float32List.fromList([8, -6])),
+      closeTo(1, 1e-6),
+    );
+    // File của bản cũ chưa có phần nghe từ xa.
+    await file.writeAsString(
+      '{"model":"$speakerModelId","samples":[[3,4]],'
+      '"ownerOnly":true,"strictness":"normal"}',
+    );
+    final old = await store.load();
+    expect(old.filtersVoice, isTrue);
+    expect(old.owner!.rooms, isEmpty);
     await file.writeAsString('{hỏng');
     expect((await store.load()).filtersVoice, isFalse);
   });

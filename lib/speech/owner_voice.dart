@@ -11,20 +11,29 @@ import 'voice_ports.dart';
 const speakerModelId = 'campplus-zh-en-common-advanced';
 
 /// Giọng của chủ app, học từ các câu mẫu.
+///
+/// [rooms] là dấu giọng của chính các câu đó khi nghe từ xa (xem
+/// `simulateRooms`), mỗi phần tử là một kiểu phòng. Giọng học từ bản app cũ thì
+/// không có.
 class OwnerVoice {
-  OwnerVoice(this.samples)
+  OwnerVoice(this.samples, {this.rooms = const []})
     : assert(samples.isNotEmpty),
-      _center = _average(samples);
+      _centers = [_average(samples), for (final room in rooms) _average(room)];
 
   final List<Float32List> samples;
-  final Float32List _center;
+  final List<List<Float32List>> rooms;
+  final List<Float32List> _centers;
 
-  /// Độ giống từ -1 đến 1.
+  /// Độ giống từ -1 đến 1, tính theo cảnh khớp nhất.
   double similarity(Float32List embedding) {
     final unit = _normalize(embedding);
+    return _centers.map((center) => _dot(unit, center)).reduce(max);
+  }
+
+  static double _dot(Float32List a, Float32List b) {
     var sum = 0.0;
-    for (var i = 0; i < unit.length; i++) {
-      sum += unit[i] * _center[i];
+    for (var i = 0; i < a.length; i++) {
+      sum += a[i] * b[i];
     }
     return sum;
   }
@@ -61,10 +70,12 @@ enum Strictness {
 /// Độ giống tối thiểu để coi là đúng giọng.
 ///
 /// Câu càng ngắn thì dấu giọng càng thiếu ổn định nên phải nới ra. Hai mốc lấy
-/// từ phép thử với 65 giọng máy, cần chỉnh lại khi có giọng thật.
+/// từ phép thử với 15 giọng máy trong phòng yên, vang và ồn: từ chối nhầm chủ
+/// khoảng 5% câu ngắn và 1% câu dài, lọt khoảng 7% câu của người khác.
+/// Cần chỉnh lại khi có giọng thật.
 double requiredSimilarity(int sampleCount, Strictness strictness) {
-  const shortSeconds = 0.6, shortThreshold = 0.53;
-  const longSeconds = 1.6, longThreshold = 0.67;
+  const shortSeconds = 1.0, shortThreshold = 0.50;
+  const longSeconds = 2.0, longThreshold = 0.57;
   final seconds = sampleCount / speechSampleRate;
   final t = ((seconds - shortSeconds) / (longSeconds - shortSeconds)).clamp(
     0.0,
@@ -114,15 +125,17 @@ class FileVoiceSettingsStore implements VoiceSettingsStore {
     if (!await file.exists()) return const VoiceSettings();
     try {
       final json = jsonDecode(await file.readAsString()) as Map;
-      final samples = [
-        if (json['model'] == speakerModelId)
-          for (final sample in json['samples'] as List)
-            Float32List.fromList([
-              for (final x in sample as List) (x as num).toDouble(),
-            ]),
+      final usable = json['model'] == speakerModelId;
+      final samples = usable
+          ? _embeddings(json['samples'])
+          : const <Float32List>[];
+      final rooms = [
+        if (usable)
+          for (final room in json['rooms'] as List? ?? const [])
+            _embeddings(room),
       ];
       return VoiceSettings(
-        owner: samples.isEmpty ? null : OwnerVoice(samples),
+        owner: samples.isEmpty ? null : OwnerVoice(samples, rooms: rooms),
         ownerOnly: json['ownerOnly'] as bool,
         strictness: Strictness.values.byName(json['strictness'] as String),
       );
@@ -132,6 +145,13 @@ class FileVoiceSettingsStore implements VoiceSettingsStore {
     }
   }
 
+  static List<Float32List> _embeddings(Object? json) => [
+    for (final sample in json as List)
+      Float32List.fromList([
+        for (final x in sample as List) (x as num).toDouble(),
+      ]),
+  ];
+
   @override
   Future<void> save(VoiceSettings settings) async {
     final file = await _file();
@@ -140,6 +160,7 @@ class FileVoiceSettingsStore implements VoiceSettingsStore {
       jsonEncode({
         'model': speakerModelId,
         'samples': settings.owner?.samples ?? const [],
+        'rooms': settings.owner?.rooms ?? const [],
         'ownerOnly': settings.ownerOnly,
         'strictness': settings.strictness.name,
       }),

@@ -1,18 +1,11 @@
+import '../command/command_parser.dart';
 import '../command/vietnamese_text.dart';
 import 'voice_ports.dart';
 
-const wakePhrase = 'Bảng điểm ơi';
+const wakePhrase = 'Ghi điểm';
 
-final _target = stripMarks(wakePhrase);
-final _wordCount = _target.split(' ').length;
-
-/// Chữ "ơi" nghe rõ.
-const _callWords = {'oi', 'ui'};
-const _maxDistance = 2;
-
-/// Chữ "ơi" dính vào từ sau nên bị chép sai, ví dụ "bảng điểm ở".
-const _blurredCallWords = {'o', 'boi', 'doi', 'hoi', 'loi', 'toi'};
-const _maxBlurredDistance = 3;
+/// Chữ "ghi" bị chép sai khi dính vào từ trước, ví dụ "đánh dv điểm".
+const _blurredFirst = {'gi', 'di', 'dv', 'iv', 'khi'};
 
 class WakeMatch {
   const WakeMatch({
@@ -28,29 +21,28 @@ class WakeMatch {
   final String command;
 
   /// Nếu false thì chỉ được tin khi [command] là một lệnh hợp lệ, vì có thể
-  /// là câu thường như "bảng điểm ở đâu".
+  /// là câu thường như "ai ghi điểm đấy".
   final bool certain;
 }
 
 /// Tìm lời gọi cuối cùng trong câu. Trước nó có thể là tiếng nói chuyện dính
-/// liền. Luôn đòi chữ "ơi" hoặc âm gần nó, để
-/// "bảng điểm đâu rồi" không đánh thức app.
+/// liền.
+///
+/// "Ghi điểm" cũng hay gặp trong lúc nói chuyện, nên chỉ chắc chắn là gọi app
+/// khi nó mở đầu câu.
 WakeMatch? findWakePhrase(Transcript transcript) {
   final words = transcript.words;
-  for (var i = words.length - _wordCount; i >= 0; i--) {
-    final end = i + _wordCount;
-    final heard = [for (final w in words.sublist(i, end)) stripMarks(w.text)];
-    final distance = editDistance(heard.join(' '), _target);
-    final certain = _callWords.contains(heard.last) && distance <= _maxDistance;
-    if (certain ||
-        _blurredCallWords.contains(heard.last) &&
-            distance <= _maxBlurredDistance) {
-      return WakeMatch(
-        start: words[i].start,
-        command: words.skip(end).map((w) => w.text).join(' '),
-        certain: certain,
-      );
-    }
+  for (var i = words.length - 2; i >= 0; i--) {
+    if (stripMarks(words[i + 1].text) != 'diem') continue;
+    final first = stripMarks(words[i].text);
+    final clear = first == 'ghi';
+    if (!clear && !_blurredFirst.contains(first)) continue;
+    final before = words.take(i).map((w) => w.text).join(' ');
+    return WakeMatch(
+      start: words[i].start,
+      command: words.skip(i + 2).map((w) => w.text).join(' '),
+      certain: clear && isHesitation(before),
+    );
   }
   return null;
 }

@@ -17,7 +17,7 @@ Vi-Score ghi điểm khi chơi game với bạn bè. Bạn gọi tên và số �
 
 **2. Hoặc bật Suốt ván để khỏi chạm máy**
 
-Đặt điện thoại giữa bàn và gọi "Bảng điểm ơi, Trang cộng mười hai". Câu nào không có "Bảng điểm ơi" thì app bỏ qua.
+Đặt điện thoại giữa bàn và gọi "Ghi điểm, Trang cộng mười hai". Câu nào không có "Ghi điểm" thì app bỏ qua.
 
 **3. Ghi nhầm thì bấm Hoàn tác**
 
@@ -83,8 +83,8 @@ Nghe chưa chắc tên hoặc số thì app hỏi lại trước khi ghi. Ví d�
 
 ```mermaid
 flowchart TD
-  mic(["Micro: 'Bảng điểm ơi, Linh cộng năm'"]) --> text[Cắt câu và chuyển thành chữ]
-  text --> wake{Có gọi<br/>Bảng điểm ơi?}
+  mic(["Micro: 'Ghi điểm, Linh cộng năm'"]) --> text[Cắt câu và chuyển thành chữ]
+  text --> wake{Có gọi<br/>Ghi điểm?}
   wake -- Có --> owner{Đúng giọng<br/>chủ máy?}
   wake -- Không --> skip([Bỏ qua])
   owner -- Không --> skip
@@ -93,7 +93,7 @@ flowchart TD
   parse -- Chưa chắc --> ask([Hỏi lại])
 ```
 
-- **Bấm Nói** thì không cần gọi "Bảng điểm ơi". Bước so giọng chỉ chạy khi bạn bật "Chỉ nghe giọng tôi".
+- **Bấm Nói** thì không cần gọi "Ghi điểm". Bước so giọng chỉ chạy khi bạn bật "Chỉ nghe giọng tôi".
 - **Riêng tư:** âm thanh không được lưu và không gửi đi đâu. Mẫu giọng của bạn chỉ nằm trong máy.
 - **"Chỉ nghe giọng tôi" không phải khoá bảo mật.** Ngưỡng so giọng mới đo bằng giọng máy, cần chỉnh lại theo giọng thật.
 - **Nghe suốt ván:** Android nghe tiếp khi bạn chuyển app và luôn hiện thông báo. iPhone chỉ nghe khi app đang mở.

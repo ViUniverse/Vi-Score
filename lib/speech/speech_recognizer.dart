@@ -17,7 +17,7 @@ const _commandWords = [
   'HOÀN TÁC',
   'TỔNG ĐIỂM',
   'VÁN MỚI',
-  'BẢNG ĐIỂM ƠI',
+  'GHI ĐIỂM',
 ];
 
 const _commandScore = 1.0;

@@ -51,7 +51,7 @@ class ListeningService : Service() {
         return builder
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Vi-Score đang nghe")
-            .setContentText("Gọi \"Bảng điểm ơi\" để ghi điểm")
+            .setContentText("Nói \"Ghi điểm\" rồi đọc lệnh")
             .setContentIntent(openApp)
             .setOngoing(true)
             .build()

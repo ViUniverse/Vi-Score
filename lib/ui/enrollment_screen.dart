@@ -10,19 +10,16 @@ import 'widgets/app_page.dart';
 import 'widgets/shake.dart';
 import 'widgets/voice_capsule.dart';
 
+/// Ít câu nên mỗi câu phải dài: câu càng dài thì dấu giọng càng ổn định.
 const enrollmentPrompts = [
-  'Bảng điểm ơi, Linh cộng năm',
-  'Bảng điểm ơi, Nam trừ hai',
-  'Bảng điểm ơi, Hùng cộng mười lăm',
-  'Bảng điểm ơi, Trang trừ ba',
-  'Bảng điểm ơi, Mai cộng hai mươi mốt',
-  'Bảng điểm ơi, Tuấn trừ bảy',
-  'Bảng điểm ơi, đọc tổng điểm',
-  'Bảng điểm ơi, chơi ván mới',
+  'Ghi điểm, Linh cộng năm, Nam trừ hai',
+  'Ghi điểm, Hùng cộng mười lăm, Trang trừ ba',
+  'Ghi điểm, Mai cộng hai mươi mốt, Tuấn trừ bảy',
+  'Ghi điểm, cả bàn trừ hai, đọc tổng điểm',
 ];
 
-/// Từ câu này trở đi thì nhờ đọc to, giống lúc đang chơi.
-const _loudFrom = 5;
+/// Từ câu này trở đi thì nhờ đặt máy ra xa và đọc to, giống lúc đang chơi.
+const _farFrom = 2;
 
 /// Câu mẫu khác hẳn các câu trước thường là do người khác nói hoặc quá ồn.
 const _minConsistency = 0.4;
@@ -49,6 +46,7 @@ class EnrollmentScreen extends StatefulWidget {
 
 class _EnrollmentScreenState extends State<EnrollmentScreen> {
   final _samples = <Float32List>[];
+  final _rooms = <List<Float32List>>[];
   late final AppLifecycleListener _lifecycle;
   String? _error;
   int _errorCount = 0;
@@ -85,10 +83,21 @@ class _EnrollmentScreenState extends State<EnrollmentScreen> {
       _fail('Câu này nghe khác hẳn các câu trước, đọc lại nhé.');
       return;
     }
-    setState(() => _samples.add(embedding));
+    setState(() {
+      _samples.add(embedding);
+      _rooms.add(result.rooms);
+    });
     await HapticFeedback.successNotification();
     if (_samples.length == enrollmentPrompts.length) {
-      await voice.saveOwner(_samples);
+      await voice.saveOwner(
+        OwnerVoice(
+          _samples,
+          rooms: [
+            for (var i = 0; i < _rooms.first.length; i++)
+              [for (final sample in _rooms) sample[i]],
+          ],
+        ),
+      );
       // Để người đọc kịp thấy dấu hoàn tất.
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       if (mounted) Navigator.of(context).pop();
@@ -245,9 +254,9 @@ class _Prompt extends StatelessWidget {
         style: context.title.copyWith(fontSize: 38),
       ),
       Text(
-        index < _loudFrom
+        index < _farFrom
             ? 'Đọc tự nhiên, chỉ một mình bạn nói.'
-            : 'Đọc to hơn, như lúc đang chơi.',
+            : 'Đặt máy lên bàn rồi đọc to, như lúc đang chơi.',
         textAlign: TextAlign.center,
         style: context.body.copyWith(
           color: context.resolve(CupertinoColors.secondaryLabel),

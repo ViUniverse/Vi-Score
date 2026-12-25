@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../command/command_parser.dart';
 import '../game_controller.dart';
 import 'owner_voice.dart';
+import 'room_simulation.dart';
 import 'voice_ports.dart';
 import 'wake_phrase.dart';
 
@@ -20,10 +21,16 @@ enum VoiceStatus {
 
 /// Kết quả đọc một câu mẫu: [embedding] nếu dùng được, nếu không thì [error].
 class SampleResult {
-  const SampleResult.ok(Float32List this.embedding) : error = null;
-  const SampleResult.failed(String this.error) : embedding = null;
+  const SampleResult.ok(Float32List this.embedding, {required this.rooms})
+    : error = null;
+  const SampleResult.failed(String this.error)
+    : embedding = null,
+      rooms = const [];
 
   final Float32List? embedding;
+
+  /// Dấu giọng của câu này khi nghe từ xa, mỗi kiểu phòng một cái.
+  final List<Float32List> rooms;
   final String? error;
 }
 
@@ -67,6 +74,9 @@ class VoiceController extends ChangeNotifier {
   final Duration liveInterval;
 
   static const _minSampleSpeech = speechSampleRate;
+
+  /// Câu mẫu dài hơn câu lệnh nên được đọc lâu hơn.
+  static const _sampleWindow = Duration(seconds: 8);
 
   /// Bấm để nói: đã nghe đủ một lệnh mà im thêm chừng này thì tự kết thúc.
   static const _settled = speechSampleRate * 6 ~/ 5;
@@ -135,9 +145,9 @@ class VoiceController extends ChangeNotifier {
 
   // ---- Cài đặt giọng ----
 
-  Future<void> saveOwner(List<Float32List> samples) => _saveSettings(
+  Future<void> saveOwner(OwnerVoice owner) => _saveSettings(
     VoiceSettings(
-      owner: OwnerVoice(samples),
+      owner: owner,
       ownerOnly: true,
       strictness: _settings.strictness,
     ),
@@ -158,13 +168,13 @@ class VoiceController extends ChangeNotifier {
     await settingsStore.save(settings);
   }
 
-  /// Ghi một câu mẫu. Kết thúc khi hết [window] hoặc khi gọi [toggle].
+  /// Ghi một câu mẫu. Kết thúc khi hết [_sampleWindow] hoặc khi gọi [toggle].
   Future<SampleResult> captureSample() async {
     if (_status != VoiceStatus.idle || _handsFree) {
       return const SampleResult.failed('Đang bận nghe lệnh, thử lại sau.');
     }
     try {
-      final audio = await _recordWindow();
+      final audio = await _recordWindow(limit: _sampleWindow);
       if (audio == null) return SampleResult.failed(_note ?? 'Đã dừng ghi.');
       final tools = await _prepareTools();
       final speech = _speechIn(tools, audio);
@@ -173,7 +183,12 @@ class VoiceController extends ChangeNotifier {
           'Câu ngắn hoặc nhỏ quá, đọc lại cả câu nhé.',
         );
       }
-      return SampleResult.ok(await tools.embed(speech));
+      return SampleResult.ok(
+        await tools.embed(speech),
+        rooms: [
+          for (final heard in simulateRooms(speech)) await tools.embed(heard),
+        ],
+      );
     } catch (e, stack) {
       debugPrint('Lỗi khi ghi câu mẫu: $e\n$stack');
       return const SampleResult.failed('Không ghi được, thử lại nhé.');
@@ -248,7 +263,10 @@ class VoiceController extends ChangeNotifier {
   }
 
   /// Trả về null nếu không được phép dùng micro hoặc bị huỷ.
-  Future<Float32List?> _recordWindow({bool live = false}) async {
+  Future<Float32List?> _recordWindow({
+    bool live = false,
+    Duration? limit,
+  }) async {
     _cancelled = false;
     _finish = Completer();
     _set(VoiceStatus.listening, null);
@@ -257,7 +275,7 @@ class VoiceController extends ChangeNotifier {
       _set(VoiceStatus.idle, 'App chưa được phép dùng micro.');
       return null;
     }
-    final audio = await _record(live: live);
+    final audio = await _record(live: live, limit: limit ?? window);
     if (_cancelled) {
       _set(VoiceStatus.idle, null);
       return null;
@@ -266,7 +284,10 @@ class VoiceController extends ChangeNotifier {
     return pcm16ToFloat(audio);
   }
 
-  Future<Uint8List> _record({required bool live}) async {
+  Future<Uint8List> _record({
+    required bool live,
+    required Duration limit,
+  }) async {
     final bytes = BytesBuilder(copy: false);
     final stream = await microphone.start();
     final closed = Completer<void>();
@@ -282,7 +303,7 @@ class VoiceController extends ChangeNotifier {
         if (!closed.isCompleted) closed.complete();
       },
     );
-    final timer = Timer(window, _endRecording);
+    final timer = Timer(limit, _endRecording);
     // Người chơi có thể vừa thay đổi; nạp lại trong lúc đang ghi âm.
     unawaited(_prepareTranscriber().onError((_, _) {}));
     var recording = true;
@@ -497,7 +518,15 @@ class VoiceController extends ChangeNotifier {
       }
 
       final command = wake?.command ?? transcript.text;
-      if (wake == null && isHesitation(command)) return;
+      if (isHesitation(command)) {
+        // Chỉ gọi mà chưa ra lệnh thì ngắn quá, so giọng hay sai. Cứ chờ lệnh,
+        // giọng sẽ được so ở câu lệnh đó.
+        if (wake == null) return;
+        final alreadyTold = _called;
+        _openWindow();
+        if (!alreadyTold) onCalled?.call();
+        return;
+      }
       // Chỉ so giọng từ lời gọi trở đi, vì trước đó có thể là người khác.
       final own = wake == null
           ? speech
@@ -508,12 +537,6 @@ class VoiceController extends ChangeNotifier {
       }
       if (!_handsFree) return;
 
-      if (isHesitation(command)) {
-        final alreadyTold = _called;
-        _openWindow();
-        if (!alreadyTold) onCalled?.call();
-        return;
-      }
       _closeWindow();
       _set(VoiceStatus.recognizing, null);
       await game.runCommand(command, ownVoice: _settings.filtersVoice);
